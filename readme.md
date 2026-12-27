@@ -11,6 +11,38 @@ library is required** — no Flask, no pip wheels to build on the Pi.
 
 ---
 
+## How you drive it
+
+The engine owns every component by default. The normal way to run the reactor is:
+
+1. set your parameters on **Environment** and **Schedules & pH**,
+2. press **Start cycle**.
+
+From then on the engine holds the temperature and humidity set points, cycles the
+oxygen fan, drives the circulation fans and the photoperiod, runs the dosing
+schedules and watches the pH cutoff — you do not switch anything on yourself.
+
+You can still take over whenever you want:
+
+| To do this | Go here |
+|---|---|
+| Drive one component by hand | **Manual control** → MANUAL mode |
+| Leave the chamber to yourself but keep dosing and the pH cutoff | **Environment** → turn off *The engine holds these set points* |
+| Turn off dosing, or the pH cutoff, on their own | **Schedules & pH** → the checkbox on each card |
+
+With no cycle running nothing is driven: the engine keeps reading sensors, logging
+and enforcing safety, and holds every output off. **Stop the cycle** keeps the run
+clock, so *Resume this run* carries on at the same day number; **Start a new cycle**
+restarts the clock at day 0. A cycle that was running when the process stopped
+resumes when it starts again, so a power blip on the Pi does not leave the culture
+unattended.
+
+**Exit application** (bottom of the sidebar) asks for confirmation, then drives
+every output off, stops the engine and ends the process — the same shutdown as
+Ctrl-C in the console.
+
+---
+
 ## Running it
 
 ```
@@ -39,8 +71,8 @@ python tests/test_logfile.py     JSON log integrity across restarts
 
 | Page | What it is for |
 |---|---|
-| **Dashboard** | Live tiles, four charts, logging interval and file controls, control summary, recent activity |
-| **Environment** | Every set point: temperature, humidity, oxygen cycling, circulation fans, photoperiod, and the run clock |
+| **Dashboard** | The cycle control, live tiles, four charts, logging interval and file controls, control summary, recent activity |
+| **Environment** | Who controls the chamber, and every set point: temperature, humidity, oxygen cycling, circulation fans, photoperiod, and the run clock |
 | **Schedules & pH** | Dosing phases per pump (e.g. 5 oz/day for 4 days, then 3 oz/day for 3 weeks), pump flow rates, and the pH cutoff that dumps the broth to waste |
 | **Status report** | Every component: state, output, wiring, runtime, cycles, who commanded it, health; sensor/bus health, active alarms, and the command log |
 | **Manual control** | Direct control of the Peltier (with the live duty governor), all three pumps (by seconds or by ounces), light (set or fade), fans, humidifier, heatsink fan and oxygen fan |
@@ -183,6 +215,9 @@ POST /api/config                deep-merge patch
 POST /api/mode                  {"mode": "auto" | "manual"}
 POST /api/command               {"device": "...", "action": "...", "payload": {...}}
 POST /api/estop  /api/estop/clear  /api/all-off
+POST /api/cycle/start           {"fresh": true}   engine takes over; false resumes
+POST /api/cycle/stop            {"reason": "..."} every output off, run clock kept
+POST /api/shutdown              {"confirm": true} outputs off, then the process ends
 POST /api/run/start  /api/run/reset
 GET  /api/sensors/ph            one pH reading
 POST /api/sensors/ph/calibrate  {"points": [{"ph": 7, "volts": 2.0}, …]}

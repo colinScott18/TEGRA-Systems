@@ -38,6 +38,10 @@
     allOff: (reason) => request('POST', '/api/all-off', { reason }),
     command: (device, action, payload) => request('POST', '/api/command', { device, action, payload: payload || {} }),
 
+    startCycle: (fresh) => request('POST', '/api/cycle/start', { fresh: fresh !== false }),
+    stopCycle: (reason) => request('POST', '/api/cycle/stop', { reason }),
+    shutdown: (reason) => request('POST', '/api/shutdown', { confirm: true, reason }),
+
     startRun: () => request('POST', '/api/run/start'),
     resetRun: () => request('POST', '/api/run/reset'),
     schedules: () => request('GET', '/api/schedules'),

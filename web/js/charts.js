@@ -41,6 +41,8 @@
   }
 
   /* ----------------------------------------------------------- panels */
+  const PANEL_GAP = 26;            // room for the next panel's title
+
   function panels(container, config) {
     const points = (config.points || []).filter((p) => p && p.ts);
     const W = widthOf(container);
@@ -50,7 +52,7 @@
     const panelDefs = config.panels || [];
     const heights = panelDefs.map((p) => p.height || 120);
     const total = heights.reduce((a, b) => a + b, 0) + PAD_T + PAD_B
-      + (panelDefs.length - 1) * 14;
+      + (panelDefs.length - 1) * PANEL_GAP;
 
     const svg = svgEl('svg', {
       viewBox: `0 0 ${W} ${total}`,
@@ -81,7 +83,7 @@
       const height = heights[index];
       const top = cursor;
       const bottom = cursor + height;
-      cursor = bottom + 14;
+      cursor = bottom + PANEL_GAP;
 
       const values = [];
       panel.series.forEach((s) => points.forEach((p) => {
@@ -335,7 +337,7 @@
     const stage2s = p.stage2_seconds || 60;
     const cool = p.cooldown_seconds || 300;
     const total = stage1s + stage2s + cool;
-    const h = 86, top = 14, bottom = h - 20;
+    const h = 72, top = 12, bottom = h - 10;
     const W = widthOf(container);
     const PAD_L = 44;
     const svg = svgEl('svg', { viewBox: `0 0 ${W} ${h}`, style: `height:${h}px` });
@@ -368,15 +370,22 @@
         x, y: Math.min(y, bottom), width, height: Math.max(2, bottom - y) || 3,
         fill: segment.color, opacity: active ? 0.9 : 0.3, rx: 2
       }));
-      const text = svgEl('text', {
-        x: x + width / 2, y: h - 5, 'text-anchor': 'middle',
-        fill: active ? 'var(--accent)' : 'var(--text-3)', 'font-size': 10,
-        'font-family': 'var(--mono)'
-      });
-      text.textContent = segment.label;
-      svg.appendChild(text);
     });
     container.appendChild(svg);
+
+    // Labels go in a legend under the figure: stage 1 is ~2 % of the width,
+    // so a label centred on it would collide with its neighbour.
+    const legend = document.createElement('div');
+    legend.className = 'stage-legend';
+    [['Stage 1', segments[0]], ['Stage 2', segments[1]], ['Cooldown', segments[2]]]
+      .forEach(([name, segment]) => {
+        const item = document.createElement('div');
+        item.className = 'stage';
+        item.setAttribute('data-active', String(Boolean(state && state.state === segment.key)));
+        item.innerHTML = `${name}<b>${segment.label}</b>`;
+        legend.appendChild(item);
+      });
+    container.appendChild(legend);
   }
 
   global.Charts = { panels, lanes, spark, governor };

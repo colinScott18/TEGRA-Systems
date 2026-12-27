@@ -8,8 +8,19 @@
     fans: 'var(--series-1)', dew: 'var(--series-6)', heatsink: 'var(--series-2)'
   };
 
+  const PAGES = {
+    dashboard: ['Dashboard', 'live readings and recording'],
+    environment: ['Environment', 'the set points the engine holds during a cycle'],
+    schedules: ['Schedules & pH', 'dosing phases and the waste cutoff'],
+    status: ['Status report', 'every component, sensor and alarm'],
+    manual: ['Manual control', 'drive each component yourself'],
+    sensors: ['Sensors', 'calibration, offsets, alarms and wiring'],
+    logs: ['Data logs', 'recorded sample files']
+  };
+
   const state = {
     page: 'dashboard',
+    stopped: false,
     config: null,
     status: null,
     live: null,
@@ -45,9 +56,69 @@
     }
   }
 
+  /* --------------------------------------------------------------- modal */
+  function confirmDialog(options) {
+    return new Promise((resolve) => {
+      const backdrop = $('#modal-backdrop');
+      $('#modal-title').textContent = options.title || 'Confirm';
+      $('#modal-body').textContent = options.body || '';
+      $('#modal-extra').innerHTML = '';
+      if (options.points && options.points.length) {
+        const list = Util.el('ul');
+        options.points.forEach((point) => list.appendChild(Util.el('li', { text: point })));
+        $('#modal-extra').appendChild(list);
+      }
+      const confirm = $('#modal-confirm');
+      const cancel = $('#modal-cancel');
+      confirm.textContent = options.confirmLabel || 'Confirm';
+      cancel.textContent = options.cancelLabel || 'Cancel';
+      confirm.className = `btn ${options.danger === false ? 'primary' : 'danger-solid'}`;
+
+      const close = (result) => {
+        backdrop.classList.remove('show');
+        confirm.removeEventListener('click', onConfirm);
+        cancel.removeEventListener('click', onCancel);
+        backdrop.removeEventListener('mousedown', onBackdrop);
+        document.removeEventListener('keydown', onKey);
+        resolve(result);
+      };
+      const onConfirm = () => close(true);
+      const onCancel = () => close(false);
+      const onBackdrop = (event) => { if (event.target === backdrop) close(false); };
+      const onKey = (event) => {
+        if (event.key === 'Escape') close(false);
+        if (event.key === 'Enter') close(true);
+      };
+
+      confirm.addEventListener('click', onConfirm);
+      cancel.addEventListener('click', onCancel);
+      backdrop.addEventListener('mousedown', onBackdrop);
+      document.addEventListener('keydown', onKey);
+      backdrop.classList.add('show');
+      confirm.focus();
+    });
+  }
+
+  function showShutdownScreen() {
+    state.stopped = true;
+    document.body.innerHTML =
+      '<div style="height:100%;display:flex;flex-direction:column;align-items:center;' +
+      'justify-content:center;gap:10px;text-align:center;padding:24px">' +
+      '<div style="font-size:15px;letter-spacing:.18em;text-transform:uppercase;' +
+      'color:#86D3FF">TEGRA Reactor</div>' +
+      '<div style="font-size:14px">The control engine has shut down and every output is off.</div>' +
+      '<div style="font-size:12px;color:#647386">You can close this window. ' +
+      'Run <span style="font-family:monospace">python run.py</span> to start it again.</div>' +
+      '</div>';
+    setTimeout(() => { try { window.close(); } catch (_) { /* kiosk */ } }, 2500);
+  }
+
   /* -------------------------------------------------------------- router */
   function showPage(name) {
     state.page = name;
+    const [title, sub] = PAGES[name] || [name, ''];
+    $('#page-title').textContent = title;
+    $('#page-sub').textContent = sub;
     $$('.page').forEach((page) => page.classList.toggle('active', page.id === `page-${name}`));
     $$('#tabs button').forEach((button) => {
       if (button.dataset.page === name) button.setAttribute('aria-current', 'page');
@@ -141,6 +212,7 @@
   }
 
   async function refreshStatus() {
+    if (state.stopped) return;
     try {
       state.status = await Api.status();
       renderHeader();
@@ -150,12 +222,16 @@
       if (state.page === 'schedules') renderScheduleCards();
       if (state.page === 'dashboard') renderDashboardSide();
     } catch (error) {
-      $('#hdr-health').setAttribute('data-level', 'critical');
-      $('#hdr-health').lastElementChild.textContent = 'offline';
+      const health = $('#side-health');
+      if (health) {
+        health.setAttribute('data-level', 'critical');
+        health.lastElementChild.textContent = 'offline';
+      }
     }
   }
 
   async function refreshLive() {
+    if (state.stopped) return;
     try {
       state.live = await Api.live();
       if (state.page === 'dashboard') renderTiles();
@@ -164,6 +240,7 @@
   }
 
   async function refreshSeries() {
+    if (state.stopped) return;
     try {
       const data = await Api.series(state.windowMinutes);
       state.points = data.points || [];
@@ -177,35 +254,87 @@
     const status = state.status;
     if (!status) return;
     $('#brand-backend').textContent =
-      `${status.backend.simulated ? 'SIMULATION' : 'HARDWARE'} · ${status.backend.name}`;
+      status.backend.simulated ? 'simulated hardware' : 'live hardware';
+
     const mode = $('#hdr-mode');
-    mode.lastElementChild.textContent = status.mode;
+    mode.lastElementChild.textContent = status.mode === 'manual' ? 'manual' : 'engine';
     mode.setAttribute('data-level', status.mode === 'manual' ? 'warning' : 'accent');
+
+    const cycleOn = Boolean(status.cycle && status.cycle.active);
+    const cycle = $('#hdr-cycle');
+    cycle.lastElementChild.textContent = status.estop ? 'halted' : cycleOn ? 'cycle running' : 'cycle stopped';
+    cycle.setAttribute('data-level', status.estop ? 'critical' : cycleOn ? 'good' : '');
+    const cycleButton = $('#btn-cycle');
+    cycleButton.textContent = cycleOn ? 'Stop cycle' : 'Start cycle';
+    cycleButton.className = cycleOn ? 'btn danger' : 'btn primary';
 
     const worst = (status.alarms || []).reduce((acc, alarm) => {
       const rank = { warning: 1, serious: 2, critical: 3 }[alarm.level] || 0;
       return rank > acc.rank ? { rank, alarm } : acc;
     }, { rank: 0, alarm: null });
-    const health = $('#hdr-health');
+    const health = $('#side-health');
     if (status.estop) {
       health.setAttribute('data-level', 'critical');
-      health.lastElementChild.textContent = 'stopped';
+      health.lastElementChild.textContent = 'emergency stop';
     } else if (worst.alarm) {
       health.setAttribute('data-level', worst.alarm.level);
-      health.lastElementChild.textContent = `${status.alarms.length} alarm${status.alarms.length > 1 ? 's' : ''}`;
+      health.lastElementChild.textContent =
+        `${status.alarms.length} alarm${status.alarms.length > 1 ? 's' : ''}`;
     } else {
       health.setAttribute('data-level', 'good');
-      health.lastElementChild.textContent = 'nominal';
+      health.lastElementChild.textContent = 'all nominal';
     }
+    $('#side-uptime').textContent = Util.duration(status.uptime_s);
+    $('#side-loop').textContent = `${status.loop.last_ms.toFixed(1)} ms`;
+    $('#side-samples').textContent = status.logging.samples_written.toLocaleString();
 
     const day = status.run.elapsed_days;
     $('#hdr-runday').textContent = day === null || day === undefined
-      ? 'not started' : `${Math.floor(day)}d ${Math.floor((day % 1) * 24)}h`;
-    $('#hdr-loop').textContent = `${status.loop.last_ms.toFixed(1)} ms`;
+      ? '—' : `${Math.floor(day)}d ${Math.floor((day % 1) * 24)}h`;
+    const frame = status.sensors.frame;
+    $('#hdr-temp').textContent = Util.fmt(frame.temp_c, 1, '°C');
+    $('#hdr-rh').textContent = Util.fmt(frame.humidity_pct, 0, '%');
+    $('#hdr-ph').textContent = Util.fmt(frame.ph, 2);
 
     $('#estop-banner').classList.toggle('show', Boolean(status.estop));
     $('#estop-reason').textContent = status.estop_reason || '';
+    renderCycleCard(status);
     renderRunPanels(status);
+  }
+
+  function renderCycleCard(status) {
+    const cycleOn = Boolean(status.cycle && status.cycle.active);
+    const pill = $('#cycle-pill');
+    pill.setAttribute('data-level', status.estop ? 'critical' : cycleOn ? 'good' : 'warning');
+    pill.lastElementChild.textContent = status.estop ? 'halted'
+      : cycleOn ? 'engine in control' : 'stopped';
+
+    const started = status.run.started_at;
+    const day = status.run.elapsed_days;
+    const parts = [];
+    if (status.cycle) {
+      parts.push(status.cycle.environment ? 'chamber set points' : 'chamber left to you');
+      parts.push(status.cycle.dosing ? 'dosing schedules' : 'dosing off');
+      parts.push(status.cycle.ph_control ? 'pH cutoff armed' : 'pH cutoff off');
+    }
+    $('#cycle-headline').textContent = status.estop
+      ? 'Emergency stop is active — clear it before starting a cycle.'
+      : cycleOn
+        ? `Running since ${started ? started.replace('T', ' ') : '—'}` +
+          (day !== null && day !== undefined ? ` · day ${Math.floor(day)}` : '')
+        : started
+          ? `Stopped. The run clock from ${started.replace('T', ' ')} is kept, so you can resume it.`
+          : 'The engine is not running a cycle.';
+    $('#cycle-detail').textContent = cycleOn
+      ? `Engine is handling: ${parts.join(' · ')}. ${state.status.mode === 'manual'
+        ? 'MANUAL mode is on, so automatic control is suspended until you switch back to AUTO.' : ''}`
+      : 'Set your parameters on the Environment and Schedules pages, then start the cycle — '
+        + 'the engine runs every component for you. You can still take over any component '
+        + 'from the Manual control page.';
+
+    $('#btn-cycle-resume').disabled = cycleOn || !started || Boolean(status.estop);
+    $('#btn-cycle-start2').disabled = cycleOn || Boolean(status.estop);
+    $('#btn-cycle-stop').disabled = !cycleOn;
   }
 
   function renderRunPanels(status) {
@@ -241,16 +370,26 @@
   function tile(label, value, unit, meta, sparkKey, color, barPercent) {
     const node = Util.el('div', { class: 'card tile' }, [
       Util.el('span', { class: 'label', text: label }),
-      Util.el('div', { class: 'value', html: `${value}<span class="unit">${unit || ''}</span>` }),
+      Util.el('div', { class: 'value' }, [
+        Util.el('span', { text: String(value) }),
+        unit ? Util.el('span', { class: 'unit', text: unit }) : null
+      ]),
       Util.el('span', { class: 'meta', text: meta || '' })
     ]);
+    const foot = Util.el('div', { class: 'foot' });
     if (barPercent !== undefined && barPercent !== null) {
-      node.appendChild(Util.el('div', { class: 'bar-track' }, [
-        Util.el('div', { class: 'bar-fill', style: `width:${Math.max(0, Math.min(100, barPercent))}%;background:${color}` })
+      foot.appendChild(Util.el('div', { class: 'bar-track' }, [
+        Util.el('div', {
+          class: 'bar-fill',
+          style: `width:${Math.max(0, Math.min(100, barPercent))}%` +
+            (color ? `;background:${color}` : '')
+        })
       ]));
+      node.appendChild(foot);
     } else if (sparkKey) {
       const holder = Util.el('div', { class: 'spark' });
-      node.appendChild(holder);
+      foot.appendChild(holder);
+      node.appendChild(foot);
       Charts.spark(holder, state.points.map((p) => p[sparkKey]), color);
     }
     return node;
@@ -733,14 +872,14 @@
     pumpBox.innerHTML = '';
     ['initial', 'reuse', 'waste'].forEach((name) => {
       const device = status.devices[`pump_${name}`];
-      const seconds = Util.el('input', { type: 'number', value: 10, min: 1, step: 1, style: 'width:70px' });
-      const ounces = Util.el('input', { type: 'number', value: 1, min: 0.1, step: 0.1, style: 'width:70px' });
-      pumpBox.appendChild(Util.el('div', { class: 'control-row' }, [
+      const seconds = Util.el('input', { type: 'number', value: 10, min: 1, step: 1, class: 'w-xs' });
+      const ounces = Util.el('input', { type: 'number', value: 1, min: 0.1, step: 0.1, class: 'w-xs' });
+      pumpBox.appendChild(Util.el('div', { class: 'device-row' }, [
         Util.el('div', { class: 'name' }, [
           Util.el('span', { text: device.label }),
           Util.el('small', { text: `ch ${device.channel} · ${device.flow_oz_per_min} oz/min · limit ${device.max_run_s} s` })
         ]),
-        Util.el('div', { class: 'btn-group' }, [
+        Util.el('div', { class: 'btn-group controls' }, [
           seconds, Util.el('span', { class: 'hint', text: 's' }),
           Util.el('button', { class: 'btn small', text: 'Run',
             onclick: () => act(Api.command(`pump_${name}`, 'on', { seconds: Number(seconds.value) }),
@@ -752,7 +891,7 @@
           Util.el('button', { class: 'btn small', text: 'Hold on',
             onclick: () => act(Api.command(`pump_${name}`, 'on', {}), `${name} pump on`) })
         ]),
-        Util.el('div', { class: 'btn-group' }, [
+        Util.el('div', { class: 'btn-group state' }, [
           Util.el('span', { class: 'pill', 'data-level': device.on ? 'good' : '' }, [
             Util.el('span', { class: 'dot' }),
             Util.el('span', { text: device.on
@@ -769,13 +908,13 @@
     switchBox.innerHTML = '';
     ['humidifier', 'peltier_fan', 'oxygen_fan'].forEach((key) => {
       const device = status.devices[key];
-      const seconds = Util.el('input', { type: 'number', value: 30, min: 1, step: 5, style: 'width:70px' });
-      switchBox.appendChild(Util.el('div', { class: 'control-row' }, [
+      const seconds = Util.el('input', { type: 'number', value: 30, min: 1, step: 5, class: 'w-xs' });
+      switchBox.appendChild(Util.el('div', { class: 'device-row' }, [
         Util.el('div', { class: 'name' }, [
           Util.el('span', { text: device.label }),
           Util.el('small', { text: `GPIO ${device.pin}${device.max_on_s ? ` · limit ${device.max_on_s} s` : ''}` })
         ]),
-        Util.el('div', { class: 'btn-group' }, [
+        Util.el('div', { class: 'btn-group controls' }, [
           Util.el('button', { class: 'btn small', text: 'On',
             onclick: () => act(Api.command(key, 'on', {}), `${device.label} on`) }),
           seconds, Util.el('span', { class: 'hint', text: 's' }),
@@ -785,11 +924,13 @@
           Util.el('button', { class: 'btn small danger', text: 'Off',
             onclick: () => act(Api.command(key, 'off', {}), `${device.label} off`) })
         ]),
-        Util.el('span', { class: 'pill', 'data-level': device.on ? 'good' : '' }, [
-          Util.el('span', { class: 'dot' }),
-          Util.el('span', { text: device.on
-            ? `on ${Util.duration(device.on_for_s)}${device.stops_in_s ? ` · stops in ${device.stops_in_s.toFixed(0)} s` : ''}`
-            : `off ${Util.duration(device.off_for_s)}` })
+        Util.el('div', { class: 'btn-group state' }, [
+          Util.el('span', { class: 'pill', 'data-level': device.on ? 'good' : '' }, [
+            Util.el('span', { class: 'dot' }),
+            Util.el('span', { text: device.on
+              ? `on ${Util.duration(device.on_for_s)}${device.stops_in_s ? ` · stops in ${device.stops_in_s.toFixed(0)} s` : ''}`
+              : `off ${Util.duration(device.off_for_s)}` })
+          ])
         ])
       ]));
     });
@@ -888,7 +1029,7 @@
     };
     Object.entries(Util.get(state.config, 'sensors.alarms', {})).forEach(([key, rule]) => {
       const make = (field, step) => {
-        const input = Util.el('input', { type: 'number', step, value: rule[field], style: 'width:90px' });
+        const input = Util.el('input', { type: 'number', step, value: rule[field], class: 'w-sm' });
         input.addEventListener('change', async () => {
           state.config = await Api.patchConfig(
             Util.patchFor(`sensors.alarms.${key}.${field}`, Number(input.value)));
@@ -903,7 +1044,7 @@
       });
       body.appendChild(Util.el('tr', {}, [
         Util.el('td', { text: labels[key] || key }),
-        Util.el('td', {}, [toggle]),
+        Util.el('td', { class: 'tight' }, [toggle]),
         Util.el('td', {}, [make('low', '0.1')]),
         Util.el('td', {}, [make('high', '0.1')])
       ]));
@@ -916,20 +1057,20 @@
     if (!container) return;
     container.innerHTML = '';
     state.calPoints.forEach((point, index) => {
-      const ph = Util.el('input', { type: 'number', step: '0.01', value: point.ph, style: 'width:80px' });
+      const ph = Util.el('input', { type: 'number', step: '0.01', value: point.ph, class: 'w-xs' });
       ph.addEventListener('change', () => { point.ph = Number(ph.value); });
       const volts = Util.el('input', {
         type: 'number', step: '0.0001', value: point.volts === null ? '' : point.volts,
-        placeholder: 'volts', style: 'width:110px'
+        placeholder: 'volts', class: 'w-md'
       });
       volts.addEventListener('change', () => {
         point.volts = volts.value === '' ? null : Number(volts.value);
       });
-      container.appendChild(Util.el('div', { class: 'row' }, [
-        Util.el('span', { class: 'hint', text: `Buffer ${index + 1}  pH` }), ph,
-        Util.el('span', { class: 'hint', text: '=' }), volts,
+      container.appendChild(Util.el('div', { class: 'cal-row' }, [
+        Util.el('span', { class: 'hint', text: `Buffer ${index + 1}` }), ph,
+        Util.el('span', { class: 'hint', text: 'pH  =' }), volts,
         Util.el('button', {
-          class: 'btn small', text: 'Capture live voltage',
+          class: 'btn small', text: 'Capture',
           onclick: async () => {
             try {
               const reading = await Api.readPh(40);
@@ -1005,6 +1146,61 @@
 
     $('#btn-estop').addEventListener('click', () =>
       act(Api.estop('dashboard button'), 'Emergency stop engaged'));
+
+    // ---- cycle ----
+    const startCycle = async (fresh) => {
+      if (fresh) {
+        const ok = await confirmDialog({
+          title: 'Start a new cycle',
+          body: 'The engine takes over every component and the run clock restarts at day 0.',
+          points: ['Dose history and the day counter are cleared',
+                   'Set points, schedules and the pH cutoff are applied as configured',
+                   'You can still take any component over from the Manual control page'],
+          confirmLabel: 'Start the cycle', danger: false
+        });
+        if (!ok) return;
+      }
+      await act(Api.startCycle(fresh), fresh ? 'Cycle started at day 0' : 'Cycle resumed');
+    };
+    const stopCycle = async () => {
+      const ok = await confirmDialog({
+        title: 'Stop the cycle',
+        body: 'Every engine-driven output switches off. The run clock is kept, '
+            + 'so you can resume this run later.',
+        confirmLabel: 'Stop the cycle'
+      });
+      if (ok) await act(Api.stopCycle('operator request'), 'Cycle stopped');
+    };
+    $('#btn-cycle').addEventListener('click', () => {
+      const on = state.status && state.status.cycle && state.status.cycle.active;
+      return on ? stopCycle() : startCycle(!(state.status && state.status.run.started_at));
+    });
+    $('#btn-cycle-start2').addEventListener('click', () => startCycle(true));
+    $('#btn-cycle-resume').addEventListener('click', () => startCycle(false));
+    $('#btn-cycle-stop').addEventListener('click', stopCycle);
+
+    // ---- exit ----
+    $('#btn-exit').addEventListener('click', async () => {
+      const status = state.status;
+      const points = ['Every output is driven off — Peltier, pumps, light, fans, humidifier'];
+      if (status && status.cycle && status.cycle.active) {
+        points.push('The cycle is stopped; the run clock is kept for when you start again');
+      }
+      points.push('Recorded data and your settings are saved on disk');
+      points.push('The reactor is left unattended until you start the application again');
+      const ok = await confirmDialog({
+        title: 'Exit the application',
+        body: 'This shuts down the control engine and closes the dashboard.',
+        points, confirmLabel: 'Shut down'
+      });
+      if (!ok) return;
+      try {
+        await Api.shutdown('dashboard exit button');
+        showShutdownScreen();
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+    });
     $('#btn-estop-clear').addEventListener('click', () =>
       act(Api.clearEstop(), 'Emergency stop cleared'));
     $('#btn-all-off').addEventListener('click', () =>
@@ -1048,10 +1244,23 @@
       refreshSeries();
     });
 
-    $('#btn-run-start').addEventListener('click', () =>
-      act(Api.startRun(), 'Run started — day 0'));
-    $('#btn-run-reset').addEventListener('click', () =>
-      act(Api.resetRun(), 'Run clock cleared'));
+    $('#btn-run-start').addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Start a new run',
+        body: 'The day counter restarts at 0 and the dose history for this run is cleared.',
+        confirmLabel: 'Start a new run', danger: false
+      });
+      if (ok) act(Api.startRun(), 'Run started — day 0');
+    });
+    $('#btn-run-reset').addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Clear the run clock',
+        body: 'The cycle stops, every output goes off and the run history is cleared. '
+            + 'Dosing schedules cannot run again until a new run is started.',
+        confirmLabel: 'Clear the run'
+      });
+      if (ok) act(Api.resetRun(), 'Run clock cleared');
+    });
 
     // peltier
     const peltSlider = $('#pelt-percent');

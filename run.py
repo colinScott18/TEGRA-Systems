@@ -136,8 +136,15 @@ def main() -> int:
     engine = Engine(config, force_backend=force)
     engine.start()
 
+    stopping = {"flag": False, "reason": None}
+
+    def request_exit(reason: str = "operator exit") -> None:
+        """Called by the dashboard's Exit button (after its confirmation)."""
+        stopping["reason"] = reason
+        stopping["flag"] = True
+
     try:
-        httpd = build_server(engine, config, host, port)
+        httpd = build_server(engine, config, host, port, shutdown=request_exit)
     except OSError as exc:
         engine.stop()
         print(f"Could not bind {host}:{port} — {exc}\n"
@@ -163,13 +170,15 @@ def main() -> int:
         kiosk = not args.windowed and bool(config.get("ui.fullscreen", True))
         open_dashboard(url, kiosk)
 
-    stopping = {"flag": False}
+    done = {"flag": False}
 
     def shutdown(_signum=None, _frame=None):
-        if stopping["flag"]:
+        if done["flag"]:
             return
+        done["flag"] = True
         stopping["flag"] = True
-        print("\nShutting down: driving every output off…")
+        print(f"\nShutting down ({stopping['reason'] or 'console'}): "
+              "driving every output off…")
         try:
             httpd.shutdown()
         except Exception:                                      # noqa: BLE001
@@ -190,7 +199,7 @@ def main() -> int:
 
     try:
         while not stopping["flag"]:
-            time.sleep(0.4)
+            time.sleep(0.2)
             if BROWSER_PROCESS and BROWSER_PROCESS.poll() is not None and open_browser:
                 # The operator closed the dashboard window: keep the reactor
                 # running headless rather than killing the control loop.
@@ -198,7 +207,8 @@ def main() -> int:
                 print("  Dashboard window closed; the reactor keeps running. "
                       f"Reopen it at {url}")
     except KeyboardInterrupt:
-        shutdown()
+        pass
+    shutdown()                       # also covers Exit from the dashboard
     return 0
 
 

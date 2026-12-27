@@ -104,9 +104,13 @@ class Engine:
         config.on_change(self._on_config_change)
 
     # ====================================================== run bookkeeping
+    @property
+    def cycle_active(self) -> bool:
+        return bool(self.run_state.get("cycle_active", False))
+
     def _load_run_state(self) -> Dict:
-        default = {"dumps": [], "doses": {}, "run_started_at":
-                   self.config.get("general.run_started_at")}
+        default = {"dumps": [], "doses": {}, "cycle_active": False,
+                   "run_started_at": self.config.get("general.run_started_at")}
         try:
             with open(paths.RUN_STATE_FILE, encoding="utf-8") as handle:
                 data = json.load(handle)
@@ -126,20 +130,60 @@ class Engine:
             pass
 
     def start_run(self) -> Dict:
+        """Start a brand-new run: the day counter and dose history reset."""
         now = datetime.now().isoformat(timespec="seconds")
         self.config.set_path("general.run_started_at", now)
         with self._lock:
-            self.run_state = {"dumps": [], "doses": {}, "run_started_at": now}
+            self.run_state = {"dumps": [], "doses": {}, "run_started_at": now,
+                              "cycle_active": self.cycle_active}
             self._save_run_state()
         self.logger.event("engine", "run_started", {"at": now})
         self.notice("info", f"Run started at {now}")
         return {"run_started_at": now}
 
+    # ------------------------------------------------------------- cycle
+    def start_cycle(self, fresh: bool = True) -> Dict:
+        """Hand the reactor to the engine.
+
+        ``fresh`` starts a new run (day 0, cleared history); otherwise the
+        existing run clock is kept, so a paused cycle resumes where it was.
+        """
+        if self.estop:
+            raise RuntimeError("Clear the emergency stop before starting a cycle")
+        if fresh or not self.run_state.get("run_started_at"):
+            self.start_run()
+        with self._lock:
+            self.run_state["cycle_active"] = True
+            self._save_run_state()
+            self.mode = "auto"
+            self._oxygen_phase_since = time.monotonic()
+        self.logger.event("engine", "cycle_started",
+                          {"fresh": fresh, "run_started_at":
+                           self.run_state.get("run_started_at")})
+        self.notice("info", "Cycle started: the engine is controlling the reactor")
+        return self.status()
+
+    def stop_cycle(self, reason: str = "operator request") -> Dict:
+        """Hand control back and leave every engine-driven output off.
+
+        The run clock is kept, so the cycle can be resumed without losing the
+        day count or the dose history.
+        """
+        with self._lock:
+            self.run_state["cycle_active"] = False
+            self._save_run_state()
+        self.all_off(f"cycle stopped: {reason}")
+        self.logger.event("engine", "cycle_stopped", {"reason": reason})
+        self.notice("info", f"Cycle stopped ({reason}); every output is off")
+        return self.status()
+
     def reset_run(self) -> Dict:
         self.config.set_path("general.run_started_at", None)
         with self._lock:
-            self.run_state = {"dumps": [], "doses": {}, "run_started_at": None}
+            self.run_state = {"dumps": [], "doses": {}, "run_started_at": None,
+                              "cycle_active": False}
             self._save_run_state()
+        self.all_off("run cleared")
         self.logger.event("engine", "run_reset", {})
         return {"run_started_at": None}
 
@@ -227,7 +271,11 @@ class Engine:
         self.peltier.update_heatsink_temps(dict(frame.get("heatsink", {})))
 
         if not self.estop and self.mode == "auto":
-            self._auto_control(frame, now)
+            if self.cycle_active:
+                self._auto_control(frame, now)
+            else:
+                self.control_notes["cycle"] = "stopped — nothing is being driven"
+                self._ensure_all_off()
         if self.estop:
             self._ensure_all_off()
 
@@ -247,8 +295,9 @@ class Engine:
 
     # --------------------------------------------------------- automatic
     def _auto_control(self, frame: Dict, now: float) -> None:
+        self.control_notes["cycle"] = "running"
         env = self.config.section("environment")
-        if not env.get("enabled", False):
+        if not env.get("enabled", True):
             self.control_notes["environment"] = "automatic control is off"
             return
         self.control_notes["environment"] = "running"
@@ -429,8 +478,9 @@ class Engine:
         cfg = self.config.section("ph_control")
         state = self.run_state.setdefault("ph", {"hits": 0, "last_dump_ts": None,
                                                  "stage": "idle", "stage_until": None})
-        if not cfg.get("enabled", True):
-            self.control_notes["ph_control"] = "disabled"
+        if not cfg.get("enabled", True) or not self.cycle_active or self.estop:
+            self.control_notes["ph_control"] = (
+                "disabled" if not cfg.get("enabled", True) else "waiting for the cycle")
             return
         ph = frame.get("ph")
         cutoff = float(cfg.get("waste_cutoff_ph", 5.5))
@@ -546,8 +596,9 @@ class Engine:
 
     def _dosing(self, now: float) -> None:
         dosing = self.config.section("dosing")
-        if not dosing.get("enabled", False) or self.estop:
-            self.control_notes["dosing"] = "disabled"
+        if not dosing.get("enabled", True) or not self.cycle_active or self.estop:
+            self.control_notes["dosing"] = (
+                "disabled" if not dosing.get("enabled", True) else "waiting for the cycle")
             return
         if self.run_elapsed_days() is None:
             self.control_notes["dosing"] = "no run started"
@@ -732,6 +783,7 @@ class Engine:
             "control": {
                 "mode": self.mode,
                 "estop": self.estop,
+                "cycle_active": self.cycle_active,
                 "environment_enabled": bool(self.config.get("environment.enabled", False)),
                 "dosing_enabled": bool(self.config.get("dosing.enabled", False)),
                 "run_day": _round(self.run_elapsed_days(), 4),
@@ -774,13 +826,18 @@ class Engine:
             "notices": list(self.notices),
             "control_notes": dict(self.control_notes),
             "logging": self.logger.status(),
+            "cycle": {"active": self.cycle_active,
+                      "environment": bool(self.config.get("environment.enabled", True)),
+                      "dosing": bool(self.config.get("dosing.enabled", True)),
+                      "ph_control": bool(self.config.get("ph_control.enabled", True))},
             "run": {"started_at": self.run_state.get("run_started_at")
                     or self.config.get("general.run_started_at"),
                     "elapsed_days": _round(self.run_elapsed_days(), 4),
                     "dumps_24h": len([t for t in self.run_state.get("dumps", [])
                                       if float(t) >= time.time() - 86400]),
                     "doses": self.run_state.get("doses", {}),
-                    "ph_stage": self.run_state.get("ph", {}).get("stage", "idle")},
+                    "ph_stage": self.run_state.get("ph", {}).get("stage", "idle"),
+                    "cycle_active": self.cycle_active},
             "schedules": {name: self.schedule_plan(name) for name in ("initial", "reuse")},
         }
 

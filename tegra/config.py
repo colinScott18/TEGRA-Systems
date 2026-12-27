@@ -91,7 +91,9 @@ DEFAULTS: Dict[str, Any] = {
 
     # ---------------- environment set points ----------------
     "environment": {
-        "enabled": False,                # master switch for automatic control
+        # The engine owns the chamber by default: set the parameters, then
+        # start the cycle.  Turn this off to leave the chamber to you.
+        "enabled": True,
         "temperature": {
             "enabled": True,
             "setpoint_c": 25.0,
@@ -155,7 +157,7 @@ DEFAULTS: Dict[str, Any] = {
     # Each pump has a list of phases.  A phase runs for `days` days from the end
     # of the previous phase and delivers `amount_oz` every `every_hours`.
     "dosing": {
-        "enabled": False,
+        "enabled": True,
         "flow_rates_oz_per_min": {"initial": 2.0, "reuse": 2.0, "waste": 3.0},
         "schedules": {
             "initial": {

@@ -228,9 +228,42 @@ check("commands are refused while stopped", estopped)
 engine.clear_emergency()
 check("emergency stop can be cleared", engine.estop is False)
 
+# --------------------------------------------------------------- cycle
+section("Cycle control")
+engine.set_mode("auto")
+check("a fresh engine is not running a cycle", engine.cycle_active is False)
+engine.start_cycle(fresh=True)
+check("starting a cycle sets the run clock", engine.run_state["run_started_at"] is not None)
+check("starting a cycle hands control to the engine", engine.cycle_active is True)
+check("starting a cycle forces AUTO mode", engine.mode == "auto")
+engine.set_mode("manual")
+engine.command("light", "set", {"percent": 55})
+engine.set_mode("auto")
+time.sleep(0.6)
+check("the engine takes the light back in AUTO during a cycle",
+      engine.light.source.startswith("auto"), engine.light.source)
+engine.stop_cycle("test")
+time.sleep(0.5)
+check("stopping a cycle drives the outputs off",
+      engine.light.percent == 0 and not engine.humidifier.on and engine.peltier.duty == 0)
+check("stopping a cycle keeps the run clock",
+      engine.run_state["run_started_at"] is not None)
+check("a stopped cycle is marked stopped", engine.cycle_active is False)
+engine.start_cycle(fresh=False)
+check("a cycle can be resumed without resetting the day count",
+      engine.cycle_active and engine.run_state["run_started_at"] is not None)
+engine.emergency_stop("cycle test")
+try:
+    engine.start_cycle()
+    refused = False
+except RuntimeError:
+    refused = True
+check("a cycle cannot start while the emergency stop is latched", refused)
+engine.clear_emergency()
+engine.start_cycle(fresh=True)
+
 # ----------------------------------------------------------- scheduling
 section("Dosing schedule")
-engine.start_run()
 plan = engine.schedule_plan("initial")
 check("phase 1 is active on day 0", plan["current"]["name"] == "Start-up",
       str(plan["current"]))
@@ -335,6 +368,20 @@ check("POST /api/config patches the config",
       code == 200 and payload["ui"]["chart_window_minutes"] == 45)
 code, payload = post("/api/all-off", {})
 check("POST /api/all-off succeeds", code == 200)
+code, payload = post("/api/cycle/stop", {})
+check("POST /api/cycle/stop stops the cycle",
+      code == 200 and payload["cycle"]["active"] is False, str(code))
+code, payload = post("/api/cycle/start", {"fresh": False})
+check("POST /api/cycle/start starts it again",
+      code == 200 and payload["cycle"]["active"] is True, str(code))
+code, payload = post("/api/shutdown", {})
+check("POST /api/shutdown without a confirmation is refused", code == 400, str(code))
+shutdown_calls = []
+httpd.RequestHandlerClass.api.shutdown_hook = lambda reason: shutdown_calls.append(reason)
+code, payload = post("/api/shutdown", {"confirm": True, "reason": "test exit"})
+check("POST /api/shutdown with a confirmation is accepted", code == 200, str(code))
+time.sleep(1.0)
+check("the shutdown hook ran once", shutdown_calls == ["test exit"], str(shutdown_calls))
 check("index.html is served", True)
 
 httpd.shutdown()

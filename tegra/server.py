@@ -25,9 +25,10 @@ Handler = Callable[[Dict, Dict], object]
 class Api:
     """Route table.  Each handler receives (query, body) and returns JSON data."""
 
-    def __init__(self, engine: Engine, config: ConfigStore) -> None:
+    def __init__(self, engine: Engine, config: ConfigStore, shutdown=None) -> None:
         self.engine = engine
         self.config = config
+        self.shutdown_hook = shutdown
         self.routes: Dict[Tuple[str, str], Handler] = {}
         self._register()
 
@@ -118,6 +119,37 @@ class Api:
             body = body or {}
             return engine.command(body["device"], body.get("action", "off"),
                                   body.get("payload", {}))
+
+        # ---------------- cycle ----------------
+        @self.route("POST", "/api/cycle/start")
+        def _cycle_start(query, body):
+            return engine.start_cycle(fresh=bool((body or {}).get("fresh", True)))
+
+        @self.route("POST", "/api/cycle/stop")
+        def _cycle_stop(query, body):
+            return engine.stop_cycle((body or {}).get("reason", "operator request"))
+
+        # ---------------- shutdown ----------------
+        @self.route("POST", "/api/shutdown")
+        def _shutdown(query, body):
+            """Confirmed exit: every output off, then the process ends."""
+            if not (body or {}).get("confirm"):
+                raise ValueError("Shutting down needs a confirmation")
+            reason = (body or {}).get("reason", "operator exit")
+            engine.logger.event("engine", "shutdown_requested", {"reason": reason})
+            hook = self.shutdown_hook
+
+            def run_shutdown():
+                time.sleep(0.4)                 # let this response reach the page
+                if hook:
+                    hook(reason)
+                else:                           # embedded use: stop what we own
+                    engine.stop()
+                    os._exit(0)
+
+            threading.Thread(target=run_shutdown, name="shutdown", daemon=True).start()
+            return {"ok": True, "message": "Shutting down: every output is being "
+                                           "driven off.", "reason": reason}
 
         # ---------------- run & schedules ----------------
         @self.route("POST", "/api/run/start")
@@ -301,10 +333,12 @@ class RequestHandler(BaseHTTPRequestHandler):
 
 
 def build_server(engine: Engine, config: ConfigStore,
-                 host: Optional[str] = None, port: Optional[int] = None):
+                 host: Optional[str] = None, port: Optional[int] = None,
+                 shutdown=None):
     host = host or config.get("server.host", "127.0.0.1")
     port = int(port or config.get("server.port", 8800))
-    handler = type("BoundHandler", (RequestHandler,), {"api": Api(engine, config)})
+    handler = type("BoundHandler", (RequestHandler,),
+                   {"api": Api(engine, config, shutdown)})
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     return httpd

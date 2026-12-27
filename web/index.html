@@ -8,535 +8,645 @@
 </head>
 <body>
 
-<header class="topbar">
-  <div class="brand">
-    <h1>TEGRA Reactor</h1>
-    <span class="sub" id="brand-backend">starting…</span>
-  </div>
+<div class="shell">
 
-  <nav class="tabs" id="tabs">
-    <button data-page="dashboard" aria-current="page">Dashboard</button>
-    <button data-page="environment">Environment</button>
-    <button data-page="schedules">Schedules &amp; pH</button>
-    <button data-page="status">Status report</button>
-    <button data-page="manual">Manual control</button>
-    <button data-page="sensors">Sensors</button>
-    <button data-page="logs">Data logs</button>
-  </nav>
-
-  <div class="spacer"></div>
-
-  <div class="topbar-stat"><span class="k">Run day</span><span class="v" id="hdr-runday">—</span></div>
-  <div class="topbar-stat"><span class="k">Loop</span><span class="v" id="hdr-loop">—</span></div>
-  <span class="pill" id="hdr-mode" data-level="accent"><span class="dot"></span><span>AUTO</span></span>
-  <span class="pill" id="hdr-health"><span class="dot"></span><span>—</span></span>
-  <button class="btn danger" id="btn-estop">Emergency stop</button>
-</header>
-
-<main>
-  <div class="banner" id="estop-banner">
-    <strong>EMERGENCY STOP ACTIVE</strong>
-    <span id="estop-reason" class="dim"></span>
-    <button class="btn right" id="btn-estop-clear">Clear</button>
-  </div>
-
-  <!-- ================================================= DASHBOARD -->
-  <section class="page active" id="page-dashboard">
-    <div class="grid cols-4" id="tiles"></div>
-
-    <div class="grid cols-2" style="margin-top:14px">
-      <div class="card">
-        <header>
-          <h2>Temperature &amp; humidity</h2><div class="spacer"></div>
-          <select id="chart-window">
-            <option value="5">5 min</option>
-            <option value="15">15 min</option>
-            <option value="30" selected>30 min</option>
-            <option value="60">1 hour</option>
-            <option value="180">3 hours</option>
-            <option value="720">12 hours</option>
-          </select>
-        </header>
-        <div class="chart-wrap" id="chart-climate"></div>
-      </div>
-      <div class="card">
-        <header><h2>pH &amp; pressure</h2></header>
-        <div class="chart-wrap" id="chart-ph"></div>
-      </div>
-      <div class="card">
-        <header><h2>Actuator output</h2></header>
-        <div class="chart-wrap" id="chart-actuators"></div>
-      </div>
-      <div class="card">
-        <header><h2>Component activity</h2></header>
-        <div class="chart-wrap" id="chart-activity"></div>
-      </div>
+  <!-- ===================================================== sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark">TEGRA</div>
+      <div class="mark">Reactor</div>
+      <div class="sub" id="brand-backend">starting…</div>
     </div>
 
-    <div class="grid cols-3" style="margin-top:14px">
-      <div class="card">
-        <header><h2>Data logging</h2><div class="spacer"></div>
-          <span class="pill" id="log-state"><span class="dot"></span><span>—</span></span>
-        </header>
-        <div class="stack">
-          <label class="inline"><input type="checkbox" id="log-enabled"> Record samples to a JSON file</label>
-          <label class="field">Interval between samples
-            <div class="row">
-              <input type="number" id="log-interval" min="0.2" step="0.5" value="10">
-              <select id="log-interval-unit">
-                <option value="1" selected>seconds</option>
-                <option value="60">minutes</option>
-                <option value="3600">hours</option>
-              </select>
-            </div>
-          </label>
+    <nav class="nav" id="tabs">
+      <button data-page="dashboard" aria-current="page">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="5.5" height="6.5" rx="1"/><rect x="9" y="1.5" width="5.5" height="4" rx="1"/><rect x="1.5" y="9.5" width="5.5" height="5" rx="1"/><rect x="9" y="7" width="5.5" height="7.5" rx="1"/></svg>
+        Dashboard
+      </button>
+      <button data-page="environment">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5v13M3 4.5h10M3 11.5h10"/><circle cx="6" cy="4.5" r="1.6" fill="currentColor" stroke="none"/><circle cx="10" cy="11.5" r="1.6" fill="currentColor" stroke="none"/></svg>
+        Environment
+      </button>
+      <button data-page="schedules">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="3" width="12.4" height="11" rx="1.4"/><path d="M1.8 6.5h12.4M5 1.5v3M11 1.5v3"/></svg>
+        Schedules &amp; pH
+      </button>
+      <button data-page="status">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8.5h3l2-5 3 10 2-5h3"/></svg>
+        Status report
+      </button>
+      <button data-page="manual">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 2v5M4 10.5V14M12 2v3.5M12 9v5"/><circle cx="4" cy="8.75" r="1.75"/><circle cx="12" cy="7.25" r="1.75"/></svg>
+        Manual control
+      </button>
+      <button data-page="sensors">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2"/><circle cx="8" cy="8" r="6"/><path d="M8 2v1.5M8 12.5V14M2 8h1.5M12.5 8H14"/></svg>
+        Sensors
+      </button>
+      <button data-page="logs">
+        <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2.5h7l3 3v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M9.5 2.5V6h3.5M5 9h6M5 11.5h4"/></svg>
+        Data logs
+      </button>
+    </nav>
+
+    <div class="spacer"></div>
+
+    <div class="side-foot">
+      <span class="pill" id="side-health"><span class="dot"></span><span>—</span></span>
+      <div class="meta"><span>uptime</span><span id="side-uptime">—</span></div>
+      <div class="meta"><span>loop</span><span id="side-loop">—</span></div>
+      <div class="meta"><span>samples</span><span id="side-samples">—</span></div>
+      <button class="btn quiet small" id="btn-exit" style="margin-top:4px">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 14H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h3M10.5 11 14 8l-3.5-3M14 8H6"/></svg>
+        Exit application
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================== content -->
+  <div class="content">
+    <header class="topbar">
+      <div class="page-head">
+        <h1 id="page-title">Dashboard</h1>
+        <p id="page-sub">live readings and recording</p>
+      </div>
+
+      <div class="vrule"></div>
+
+      <div class="status-strip">
+        <div class="stat"><span class="k">Run day</span><span class="v" id="hdr-runday">—</span></div>
+        <div class="stat"><span class="k">Temp</span><span class="v" id="hdr-temp">—</span></div>
+        <div class="stat"><span class="k">RH</span><span class="v" id="hdr-rh">—</span></div>
+        <div class="stat"><span class="k">pH</span><span class="v" id="hdr-ph">—</span></div>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="actions">
+        <span class="pill" id="hdr-cycle"><span class="dot"></span><span>—</span></span>
+        <span class="pill" id="hdr-mode"><span class="dot"></span><span>—</span></span>
+        <div class="vrule"></div>
+        <button class="btn primary" id="btn-cycle">Start cycle</button>
+        <button class="btn danger-solid" id="btn-estop">Stop</button>
+      </div>
+    </header>
+
+    <main>
+      <div class="banner" id="estop-banner">
+        <strong>EMERGENCY STOP ACTIVE</strong>
+        <span id="estop-reason" class="dim"></span>
+        <span class="spacer"></span>
+        <button class="btn" id="btn-estop-clear">Clear and resume</button>
+      </div>
+
+      <!-- ============================================== DASHBOARD -->
+      <section class="page active" id="page-dashboard">
+        <div class="card feature" id="cycle-card">
+          <header>
+            <h2>Cycle</h2>
+            <div class="spacer"></div>
+            <span class="pill" id="cycle-pill"><span class="dot"></span><span>—</span></span>
+          </header>
           <div class="row">
-            <button class="btn small" data-log-preset="1">1 s</button>
-            <button class="btn small" data-log-preset="5">5 s</button>
-            <button class="btn small" data-log-preset="10">10 s</button>
-            <button class="btn small" data-log-preset="60">1 min</button>
-            <button class="btn small" data-log-preset="300">5 min</button>
-            <button class="btn small" data-log-preset="900">15 min</button>
-          </div>
-          <label class="field">New file
-            <select id="log-rotation">
-              <option value="daily">every day</option>
-              <option value="hourly">every hour</option>
-              <option value="size">by size</option>
-              <option value="single">one file for everything</option>
-            </select>
-          </label>
-          <dl class="kv" id="log-info"></dl>
-          <div class="row">
-            <button class="btn small" id="btn-log-sample">Write one sample now</button>
-            <button class="btn small" id="btn-log-rotate">Start a new file</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h2>Control summary</h2></header>
-        <dl class="kv" id="control-notes"></dl>
-      </div>
-
-      <div class="card">
-        <header><h2>Recent activity</h2></header>
-        <div class="notice-list" id="notice-list"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- =============================================== ENVIRONMENT -->
-  <section class="page" id="page-environment">
-    <div class="card accent">
-      <header><h2>Automatic environment control</h2><div class="spacer"></div>
-        <span class="pill" id="env-state"><span class="dot"></span><span>—</span></span>
-      </header>
-      <div class="row">
-        <label class="inline"><input type="checkbox" data-cfg="environment.enabled"> Run the reactor to these set points</label>
-        <span class="hint">With this off, nothing is driven automatically — safety limits still apply in every mode.</span>
-      </div>
-    </div>
-
-    <div class="grid cols-2" style="margin-top:14px">
-      <div class="card">
-        <header><h3>Temperature</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="environment.temperature.enabled"> Control temperature</label>
-          <label class="inline"><input type="checkbox" data-cfg="environment.temperature.peltier_enabled"> Use the Peltier</label>
-          <label class="field">Set point (°C)<input type="number" step="0.1" data-cfg="environment.temperature.setpoint_c"></label>
-          <label class="field">Deadband (± °C)<input type="number" step="0.1" data-cfg="environment.temperature.deadband_c"></label>
-          <label class="inline"><input type="checkbox" data-cfg="environment.temperature.cooling_fan_with_peltier"> Run the heatsink fan with the Peltier</label>
-        </div>
-        <p class="hint">The Peltier is limited by the duty governor in every mode: at most 45 % for 7.5 s, then 25 % for 60 s, then off for 5 minutes.</p>
-      </div>
-
-      <div class="card">
-        <header><h3>Humidity</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="environment.humidity.enabled"> Control humidity</label>
-          <span></span>
-          <label class="field">Set point (% RH)<input type="number" step="0.5" data-cfg="environment.humidity.setpoint_pct"></label>
-          <label class="field">Deadband (± %)<input type="number" step="0.5" data-cfg="environment.humidity.deadband_pct"></label>
-          <label class="field">Longest run (s)<input type="number" step="5" data-cfg="environment.humidity.humidifier_max_on_s"></label>
-          <label class="field">Rest between runs (s)<input type="number" step="5" data-cfg="environment.humidity.humidifier_min_off_s"></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h3>Oxygen replenishment</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="environment.oxygen.enabled"> Enabled</label>
-          <label class="field">Mode
-            <select data-cfg="environment.oxygen.mode">
-              <option value="cycle">on/off cycle</option>
-              <option value="always_on">always on</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <label class="field">On for (s)<input type="number" step="10" data-cfg="environment.oxygen.on_s"></label>
-          <label class="field">Off for (s)<input type="number" step="10" data-cfg="environment.oxygen.off_s"></label>
-        </div>
-        <p class="hint" id="oxygen-duty"></p>
-      </div>
-
-      <div class="card">
-        <header><h3>Circulation fans</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="environment.circulation_fans.enabled"> Enabled</label>
-          <label class="field">Mode
-            <select data-cfg="environment.circulation_fans.mode">
-              <option value="auto">follow temperature</option>
-              <option value="fixed">fixed speed</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <label class="field">Fixed speed (%)<input type="number" step="1" min="0" max="100" data-cfg="environment.circulation_fans.fixed_percent"></label>
-          <label class="field">Minimum speed (%)<input type="number" step="1" min="0" max="100" data-cfg="environment.circulation_fans.min_percent"></label>
-          <label class="field">Fans on above (°C)<input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_on_c"></label>
-          <label class="field">Fans off below (°C)<input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_off_c"></label>
-          <label class="field">Full speed at (°C)<input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_full_c"></label>
-          <label class="field">Kick-start (s)<input type="number" step="0.1" data-cfg="environment.circulation_fans.kick_start_s"></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h3>Light</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="environment.light.enabled"> Enabled</label>
-          <label class="field">Mode
-            <select data-cfg="environment.light.mode">
-              <option value="photoperiod">photoperiod</option>
-              <option value="fixed">fixed brightness</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <label class="field">Lights on at<input type="time" data-cfg="environment.light.on_time"></label>
-          <label class="field">Lights off at<input type="time" data-cfg="environment.light.off_time"></label>
-          <label class="field">Day brightness (%)<input type="number" step="1" min="0" max="100" data-cfg="environment.light.brightness_percent"></label>
-          <label class="field">Fixed brightness (%)<input type="number" step="1" min="0" max="100" data-cfg="environment.light.fixed_percent"></label>
-          <label class="field">Fade over (minutes)<input type="number" step="1" min="0" data-cfg="environment.light.fade_minutes"></label>
-          <label class="field">Brightness cap (%)<input type="number" step="1" min="0" max="100" data-cfg="environment.light.max_percent"></label>
-        </div>
-        <p class="hint" id="light-photoperiod"></p>
-      </div>
-
-      <div class="card">
-        <header><h3>Run</h3></header>
-        <dl class="kv" id="run-info"></dl>
-        <div class="row" style="margin-top:12px">
-          <button class="btn primary" id="btn-run-start">Start a new run (day 0)</button>
-          <button class="btn" id="btn-run-reset">Clear the run clock</button>
-        </div>
-        <p class="hint">Dosing phases and the run day are measured from the run start.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============================================ SCHEDULES & pH -->
-  <section class="page" id="page-schedules">
-    <div class="card accent">
-      <header><h2>pH cutoff → waste</h2><div class="spacer"></div>
-        <span class="pill" id="ph-state"><span class="dot"></span><span>—</span></span>
-      </header>
-      <div class="grid cols-4">
-        <label class="inline"><input type="checkbox" data-cfg="ph_control.enabled"> Enabled</label>
-        <label class="field">Cutoff pH<input type="number" step="0.05" data-cfg="ph_control.waste_cutoff_ph"></label>
-        <label class="field">Trigger when pH is
-          <select data-cfg="ph_control.cutoff_direction">
-            <option value="below">at or below the cutoff</option>
-            <option value="above">at or above the cutoff</option>
-          </select>
-        </label>
-        <label class="field">Confirming readings<input type="number" step="1" min="1" data-cfg="ph_control.confirm_samples"></label>
-        <label class="field">Waste pump run (s)<input type="number" step="1" data-cfg="ph_control.waste_pump_run_s"></label>
-        <label class="field">Rest between dumps (s)<input type="number" step="10" data-cfg="ph_control.waste_cooldown_s"></label>
-        <label class="field">Most dumps per day<input type="number" step="1" min="1" data-cfg="ph_control.max_dumps_per_day"></label>
-        <label class="inline"><input type="checkbox" data-cfg="ph_control.pause_reuse_during_dump"> Stop the reuse pump while dumping</label>
-        <label class="inline"><input type="checkbox" data-cfg="ph_control.refill_after_dump"> Refill with fresh broth afterwards</label>
-        <label class="field">Refill pump
-          <select data-cfg="ph_control.refill_pump">
-            <option value="initial">initial flow pump</option>
-            <option value="reuse">reuse pump</option>
-          </select>
-        </label>
-        <label class="field">Refill run (s)<input type="number" step="1" data-cfg="ph_control.refill_run_s"></label>
-      </div>
-      <div class="chart-wrap" id="chart-ph-cutoff" style="margin-top:12px"></div>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <header><h2>Dosing schedules</h2><div class="spacer"></div>
-        <label class="inline"><input type="checkbox" data-cfg="dosing.enabled"> Run schedules automatically</label>
-      </header>
-      <div class="grid cols-3">
-        <label class="field">Initial pump flow (oz/min)<input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.initial"></label>
-        <label class="field">Reuse pump flow (oz/min)<input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.reuse"></label>
-        <label class="field">Waste pump flow (oz/min)<input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.waste"></label>
-      </div>
-      <p class="hint">Measure a pump's real output once (run it 60 s into a measuring cup) and enter it here — every "ounces" figure is converted to a run time with it.</p>
-    </div>
-
-    <div class="grid cols-2" style="margin-top:14px" id="schedule-cards"></div>
-  </section>
-
-  <!-- ============================================== STATUS REPORT -->
-  <section class="page" id="page-status">
-    <div class="grid cols-4" id="status-summary"></div>
-    <div class="card" style="margin-top:14px">
-      <header><h2>Components</h2><div class="spacer"></div><span class="dim mono" id="status-stamp"></span></header>
-      <div class="scroll-x"><table class="data" id="status-table"></table></div>
-    </div>
-    <div class="grid cols-2" style="margin-top:14px">
-      <div class="card">
-        <header><h2>Sensors &amp; buses</h2></header>
-        <div class="scroll-x"><table class="data" id="status-sensors"></table></div>
-      </div>
-      <div class="card">
-        <header><h2>Active alarms</h2></header>
-        <div class="notice-list" id="status-alarms"></div>
-      </div>
-    </div>
-    <div class="card" style="margin-top:14px">
-      <header><h2>Command &amp; event log</h2><div class="spacer"></div>
-        <button class="btn small" id="btn-events-refresh">Refresh</button>
-      </header>
-      <div class="scroll-x"><table class="data" id="status-events"></table></div>
-    </div>
-  </section>
-
-  <!-- ============================================= MANUAL CONTROL -->
-  <section class="page" id="page-manual">
-    <div class="card accent">
-      <header><h2>Operating mode</h2><div class="spacer"></div>
-        <span class="pill" id="manual-mode"><span class="dot"></span><span>—</span></span>
-      </header>
-      <div class="row">
-        <button class="btn" id="btn-mode-auto">AUTO — engine drives</button>
-        <button class="btn" id="btn-mode-manual">MANUAL — you drive</button>
-        <div class="right row">
-          <button class="btn danger" id="btn-all-off">All outputs off</button>
-        </div>
-      </div>
-      <p class="hint">Manual commands are refused in AUTO mode, because the engine would immediately override them. Safety limits — the Peltier duty governor, pump run limits, over-temperature shutdown — apply in both modes.</p>
-    </div>
-
-    <div class="grid cols-2" style="margin-top:14px">
-      <div class="card">
-        <header><h2>Peltier</h2><div class="spacer"></div>
-          <span class="pill" id="pelt-gov"><span class="dot"></span><span>—</span></span>
-        </header>
-        <div class="stack">
-          <div class="slider-row">
-            <input type="range" id="pelt-percent" min="0" max="45" step="1" value="0">
-            <output id="pelt-percent-out">0 %</output>
-          </div>
-          <div class="btn-group">
-            <button class="btn" id="btn-pelt-cold">Cool</button>
-            <button class="btn" id="btn-pelt-hot">Heat</button>
-            <button class="btn" id="btn-pelt-off">Off</button>
-            <button class="btn danger" id="btn-pelt-stop">Latch stop</button>
-            <button class="btn" id="btn-pelt-reset">Clear fault</button>
-          </div>
-          <dl class="kv" id="pelt-info"></dl>
-          <div class="chart-wrap" id="chart-governor"></div>
-          <div class="btn-group" id="pelt-modules"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h2>Pumps</h2></header>
-        <div id="pump-controls"></div>
-        <p class="hint">Each pump stops itself at its run limit. Dosing by ounces uses the measured flow rate from the Schedules page.</p>
-      </div>
-
-      <div class="card">
-        <header><h2>Light</h2></header>
-        <div class="stack">
-          <div class="slider-row">
-            <input type="range" id="light-percent" min="0" max="100" step="1" value="0">
-            <output id="light-percent-out">0 %</output>
-          </div>
-          <div class="btn-group">
-            <button class="btn" data-light="100">Full</button>
-            <button class="btn" data-light="50">50 %</button>
-            <button class="btn" data-light="0">Off</button>
-            <input type="number" id="light-fade-s" value="10" min="0" step="1" style="width:80px">
-            <button class="btn" id="btn-light-fade">Fade to slider over s</button>
-          </div>
-          <dl class="kv" id="light-info"></dl>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h2>Fans &amp; humidifier</h2></header>
-        <div class="stack">
-          <div class="control-row">
-            <div class="name">Circulation fans<small id="fan-chan">ch 0 + 1</small></div>
-            <div class="slider-row">
-              <input type="range" id="fan-percent" min="0" max="100" step="1" value="0">
-              <output id="fan-percent-out">0 %</output>
+            <div class="stack" style="gap:4px;min-width:280px">
+              <div id="cycle-headline" style="font-size:14px">The engine is not running a cycle.</div>
+              <div class="hint" id="cycle-detail">Set your parameters on the Environment and Schedules pages, then start the cycle — the engine then runs every component for you.</div>
             </div>
+            <div class="spacer"></div>
             <div class="btn-group">
-              <button class="btn small" data-fan="100">100</button>
-              <button class="btn small" data-fan="0">Off</button>
+              <button class="btn" id="btn-cycle-resume">Resume this run</button>
+              <button class="btn primary" id="btn-cycle-start2">Start a new cycle</button>
+              <button class="btn danger" id="btn-cycle-stop">Stop the cycle</button>
             </div>
           </div>
-          <div id="switch-controls"></div>
         </div>
-      </div>
-    </div>
-  </section>
 
-  <!-- ==================================================== SENSORS -->
-  <section class="page" id="page-sensors">
-    <div class="grid cols-2">
-      <div class="card">
-        <header><h2>Readings</h2><div class="spacer"></div>
-          <button class="btn small" id="btn-sensor-read">Read now</button>
-        </header>
-        <div class="scroll-x"><table class="data" id="sensor-readings"></table></div>
-      </div>
+        <div class="grid cols-4" id="tiles"></div>
 
-      <div class="card">
-        <header><h2>pH probe</h2></header>
         <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="sensors.ph.enabled"> Enabled</label>
-          <label class="field">ADS1115 channel
-            <select data-cfg="sensors.ph.ads_channel">
-              <option value="0">A0</option><option value="1">A1</option>
-              <option value="2">A2</option><option value="3">A3</option>
-            </select>
-          </label>
-          <label class="field">Samples per reading<input type="number" min="5" step="5" data-cfg="sensors.ph.samples_per_read"></label>
-          <label class="field">Read every (s)<input type="number" min="1" step="1" data-cfg="sensors.ph.read_interval_s"></label>
-          <label class="field">Smoothing samples<input type="number" min="1" step="1" data-cfg="sensors.ph.smoothing_samples"></label>
-          <label class="field">Manual offset (pH)<input type="number" step="0.01" data-cfg="sensors.ph.offset_ph"></label>
+          <div class="card">
+            <header>
+              <h2>Temperature &amp; humidity</h2><div class="spacer"></div>
+              <select id="chart-window" style="width:110px">
+                <option value="5">5 min</option>
+                <option value="15">15 min</option>
+                <option value="30" selected>30 min</option>
+                <option value="60">1 hour</option>
+                <option value="180">3 hours</option>
+                <option value="720">12 hours</option>
+              </select>
+            </header>
+            <div class="chart-wrap" id="chart-climate"></div>
+          </div>
+          <div class="card">
+            <header><h2>pH &amp; pressure</h2></header>
+            <div class="chart-wrap" id="chart-ph"></div>
+          </div>
+          <div class="card">
+            <header><h2>Actuator output</h2></header>
+            <div class="chart-wrap" id="chart-actuators"></div>
+          </div>
+          <div class="card">
+            <header><h2>Component activity</h2></header>
+            <div class="chart-wrap" id="chart-activity"></div>
+          </div>
         </div>
-        <dl class="kv" id="ph-cal-info" style="margin-top:10px"></dl>
-        <div class="section-title">Two-point calibration</div>
-        <div id="cal-points" class="stack"></div>
-        <div class="row" style="margin-top:10px">
-          <button class="btn small" id="btn-cal-add">Add a buffer point</button>
-          <button class="btn primary small" id="btn-cal-save">Fit and save</button>
-          <button class="btn small danger" id="btn-cal-clear">Delete calibration</button>
-        </div>
-        <p class="hint">Put the rinsed probe in a buffer, wait for the live voltage to settle, then press “capture” on that row.</p>
-      </div>
 
-      <div class="card">
-        <header><h3>SHT40 — temperature &amp; humidity</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="sensors.sht40.enabled"> Enabled</label>
-          <label class="field">Smoothing samples<input type="number" min="1" step="1" data-cfg="sensors.sht40.smoothing_samples"></label>
-          <label class="field">Temperature offset (°C)<input type="number" step="0.05" data-cfg="sensors.sht40.temp_offset_c"></label>
-          <label class="field">Humidity offset (%)<input type="number" step="0.1" data-cfg="sensors.sht40.humidity_offset_pct"></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h3>BMP388 — pressure</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="sensors.bmp388.enabled"> Enabled</label>
-          <label class="inline"><input type="checkbox" data-cfg="sensors.bmp388.show_altitude"> Estimate altitude</label>
-          <label class="field">Pressure offset (hPa)<input type="number" step="0.1" data-cfg="sensors.bmp388.pressure_offset_hpa"></label>
-          <label class="field">Temperature offset (°C)<input type="number" step="0.05" data-cfg="sensors.bmp388.temp_offset_c"></label>
-          <label class="field">Sea-level pressure (hPa)<input type="number" step="0.05" data-cfg="sensors.bmp388.sea_level_hpa"></label>
-          <label class="field">Smoothing samples<input type="number" min="1" step="1" data-cfg="sensors.bmp388.smoothing_samples"></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <header><h3>Polling &amp; temperature source</h3></header>
-        <div class="grid cols-2">
-          <label class="field">Poll every (s)<input type="number" min="0.2" step="0.1" data-cfg="sensors.poll_interval_s"></label>
-          <label class="field">Reactor temperature from
-            <select data-cfg="sensors.temperature_source">
-              <option value="average">average of both sensors</option>
-              <option value="sht40">SHT40 only</option>
-              <option value="bmp388">BMP388 only</option>
-            </select>
-          </label>
-        </div>
-        <div class="section-title">Alarm limits</div>
-        <div class="scroll-x"><table class="data" id="alarm-table"></table></div>
-      </div>
-
-      <div class="card">
-        <header><h3>DS18B20 heatsink sensors</h3></header>
-        <div class="grid cols-2">
-          <label class="inline"><input type="checkbox" data-cfg="sensors.ds18b20.enabled"> Enabled</label>
-          <label class="field">Shutdown above (°C)<input type="number" step="1" data-cfg="sensors.ds18b20.max_temp_c"></label>
-          <label class="field">Check every (s)<input type="number" step="0.5" data-cfg="sensors.ds18b20.check_interval_s"></label>
-          <label class="field">Failures before stop<input type="number" step="1" min="1" data-cfg="sensors.ds18b20.max_read_failures"></label>
-          <label class="field">Module 1 sensor IDs<input type="text" id="ds-mod1" placeholder="28-00000…, 28-00000…"></label>
-          <label class="field">Module 2 sensor IDs<input type="text" id="ds-mod2" placeholder="28-00000…"></label>
-        </div>
-        <p class="hint" id="ds-found"></p>
-        <p class="hint">With no heatsink sensor configured there is no over-temperature protection — keep the fans running.</p>
-      </div>
-
-      <div class="card">
-        <header><h3>Wiring &amp; hardware limits</h3></header>
-        <div class="grid cols-2">
-          <label class="field">I²C bus<input type="number" step="1" data-cfg="hardware.i2c_bus"></label>
-          <label class="field">PCA9685 frequency (Hz)<input type="number" step="50" data-cfg="hardware.pca9685_frequency_hz"></label>
-          <label class="field">Humidifier GPIO<input type="number" step="1" data-cfg="hardware.gpio.humidifier"></label>
-          <label class="field">Peltier fan GPIO<input type="number" step="1" data-cfg="hardware.gpio.peltier_fan"></label>
-          <label class="field">Oxygen fan GPIO<input type="number" step="1" data-cfg="hardware.gpio.oxygen_fan"></label>
-          <label class="field">Light channel<input type="number" step="1" min="0" max="15" data-cfg="hardware.channels.light"></label>
-          <label class="field">Initial pump limit (s)<input type="number" step="5" data-cfg="hardware.pumps.initial.max_run_s"></label>
-          <label class="field">Reuse pump limit (s)<input type="number" step="5" data-cfg="hardware.pumps.reuse.max_run_s"></label>
-          <label class="field">Waste pump limit (s)<input type="number" step="5" data-cfg="hardware.pumps.waste.max_run_s"></label>
-          <label class="field">Peltier supply (V)<input type="number" step="0.1" data-cfg="hardware.peltier.supply_voltage_v"></label>
-          <label class="field">Peltier ramp (%/s)<input type="number" step="1" data-cfg="hardware.peltier.ramp_rate_pct_per_s"></label>
-          <label class="field">Direction dwell (s)<input type="number" step="1" data-cfg="hardware.peltier.direction_dwell_s"></label>
-        </div>
-        <div class="section-title">Peltier duty governor (hard capped)</div>
         <div class="grid cols-3">
-          <label class="field">Stage 1 (%)<input type="number" step="1" max="45" data-cfg="hardware.peltier.duty_cycle.stage1_percent"></label>
-          <label class="field">Stage 1 (s)<input type="number" step="0.5" max="7.5" data-cfg="hardware.peltier.duty_cycle.stage1_seconds"></label>
-          <label class="field">Stage 2 (%)<input type="number" step="1" max="25" data-cfg="hardware.peltier.duty_cycle.stage2_percent"></label>
-          <label class="field">Stage 2 (s)<input type="number" step="1" max="60" data-cfg="hardware.peltier.duty_cycle.stage2_seconds"></label>
-          <label class="field">Cooldown (s)<input type="number" step="10" min="300" data-cfg="hardware.peltier.duty_cycle.cooldown_seconds"></label>
-        </div>
-        <p class="hint">These five values may only be made <em>stricter</em>. The server clamps 45 % / 7.5 s / 25 % / 60 s / 300 s on load and on every save.</p>
-      </div>
-    </div>
-  </section>
+          <div class="card">
+            <header><h2>Data logging</h2><div class="spacer"></div>
+              <span class="pill" id="log-state"><span class="dot"></span><span>—</span></span>
+            </header>
+            <div class="stack">
+              <label class="check compact"><input type="checkbox" id="log-enabled"> Record samples to a JSON file</label>
+              <div class="fields">
+                <label class="field"><span>Sample interval</span>
+                  <input type="number" id="log-interval" min="0.2" step="0.5" value="10">
+                </label>
+                <label class="field"><span>Units</span>
+                  <select id="log-interval-unit">
+                    <option value="1" selected>seconds</option>
+                    <option value="60">minutes</option>
+                    <option value="3600">hours</option>
+                  </select>
+                </label>
+              </div>
+              <div class="btn-group tight">
+                <button class="btn small" data-log-preset="1">1 s</button>
+                <button class="btn small" data-log-preset="5">5 s</button>
+                <button class="btn small" data-log-preset="10">10 s</button>
+                <button class="btn small" data-log-preset="60">1 min</button>
+                <button class="btn small" data-log-preset="300">5 min</button>
+                <button class="btn small" data-log-preset="900">15 min</button>
+              </div>
+              <label class="field"><span>Start a new file</span>
+                <select id="log-rotation">
+                  <option value="daily">every day</option>
+                  <option value="hourly">every hour</option>
+                  <option value="size">when it reaches the size limit</option>
+                  <option value="single">never — one file for everything</option>
+                </select>
+              </label>
+              <dl class="kv" id="log-info"></dl>
+              <div class="btn-group">
+                <button class="btn small" id="btn-log-sample">Write a sample now</button>
+                <button class="btn small" id="btn-log-rotate">Start a new file</button>
+              </div>
+            </div>
+          </div>
 
-  <!-- ======================================================= LOGS -->
-  <section class="page" id="page-logs">
-    <div class="grid cols-3">
-      <div class="card">
-        <header><h2>Logger</h2></header>
-        <dl class="kv" id="logs-status"></dl>
-        <div class="row" style="margin-top:12px">
-          <button class="btn small" id="btn-logs-prune">Delete files past the retention window</button>
+          <div class="card">
+            <header><h2>What the engine is doing</h2></header>
+            <dl class="kv" id="control-notes"></dl>
+          </div>
+
+          <div class="card">
+            <header><h2>Recent activity</h2></header>
+            <div class="notice-list" id="notice-list"></div>
+          </div>
         </div>
-        <label class="field" style="margin-top:12px">Keep files for (days, 0 = forever)
-          <input type="number" step="1" min="0" data-cfg="logging.retain_days">
-        </label>
-        <label class="inline" style="margin-top:10px"><input type="checkbox" data-cfg="logging.pretty"> Pretty-print the JSON</label>
-        <label class="inline"><input type="checkbox" data-cfg="logging.log_commands"> Record commands and events</label>
-        <label class="field" style="margin-top:10px">Chart points kept in memory
-          <input type="number" step="60" min="60" data-cfg="logging.live_buffer_points">
-        </label>
-      </div>
-      <div class="card" style="grid-column: span 2">
-        <header><h2>Log files</h2><div class="spacer"></div>
-          <button class="btn small" id="btn-logs-refresh">Refresh</button>
-        </header>
-        <div class="scroll-x"><table class="data" id="logs-table"></table></div>
-        <p class="footnote" id="logs-dir"></p>
-      </div>
+      </section>
+
+      <!-- ============================================ ENVIRONMENT -->
+      <section class="page" id="page-environment">
+        <div class="card feature">
+          <header><h2>Who controls the chamber</h2><div class="spacer"></div>
+            <span class="pill" id="env-state"><span class="dot"></span><span>—</span></span>
+          </header>
+          <div class="row">
+            <label class="check compact"><input type="checkbox" data-cfg="environment.enabled">
+              The engine holds these set points during a cycle</label>
+            <span class="spacer"></span>
+            <span class="hint" style="max-width:520px">On by default. Turn it off to leave the chamber entirely to you —
+              dosing and the pH cutoff keep working, and every safety limit applies either way.</span>
+          </div>
+        </div>
+
+        <div class="grid cols-2">
+          <div class="card">
+            <header><h3>Temperature</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="environment.temperature.enabled"> Control temperature</label>
+              <label class="check"><input type="checkbox" data-cfg="environment.temperature.peltier_enabled"> Use the Peltier</label>
+              <label class="field"><span>Set point (°C)</span><input type="number" step="0.1" data-cfg="environment.temperature.setpoint_c"></label>
+              <label class="field"><span>Deadband (± °C)</span><input type="number" step="0.1" data-cfg="environment.temperature.deadband_c"></label>
+              <label class="check span-2 compact"><input type="checkbox" data-cfg="environment.temperature.cooling_fan_with_peltier"> Run the heatsink fan whenever the Peltier is working</label>
+            </div>
+            <p class="hint block">The Peltier is limited by the duty governor in every mode: at most 45 % for 7.5 s,
+              then 25 % for 60 s, then off for 5 minutes.</p>
+          </div>
+
+          <div class="card">
+            <header><h3>Humidity</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="environment.humidity.enabled"> Control humidity</label>
+              <span></span>
+              <label class="field"><span>Set point (% RH)</span><input type="number" step="0.5" data-cfg="environment.humidity.setpoint_pct"></label>
+              <label class="field"><span>Deadband (± %)</span><input type="number" step="0.5" data-cfg="environment.humidity.deadband_pct"></label>
+              <label class="field"><span>Longest single run (s)</span><input type="number" step="5" data-cfg="environment.humidity.humidifier_max_on_s"></label>
+              <label class="field"><span>Rest between runs (s)</span><input type="number" step="5" data-cfg="environment.humidity.humidifier_min_off_s"></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h3>Oxygen replenishment</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="environment.oxygen.enabled"> Enabled</label>
+              <label class="field"><span>Mode</span>
+                <select data-cfg="environment.oxygen.mode">
+                  <option value="cycle">on / off cycle</option>
+                  <option value="always_on">always on</option>
+                  <option value="off">off</option>
+                </select>
+              </label>
+              <label class="field"><span>On for (s)</span><input type="number" step="10" data-cfg="environment.oxygen.on_s"></label>
+              <label class="field"><span>Off for (s)</span><input type="number" step="10" data-cfg="environment.oxygen.off_s"></label>
+            </div>
+            <p class="hint block" id="oxygen-duty"></p>
+          </div>
+
+          <div class="card">
+            <header><h3>Circulation fans</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="environment.circulation_fans.enabled"> Enabled</label>
+              <label class="field"><span>Mode</span>
+                <select data-cfg="environment.circulation_fans.mode">
+                  <option value="auto">follow temperature</option>
+                  <option value="fixed">fixed speed</option>
+                  <option value="off">off</option>
+                </select>
+              </label>
+              <label class="field"><span>Fixed speed (%)</span><input type="number" step="1" min="0" max="100" data-cfg="environment.circulation_fans.fixed_percent"></label>
+              <label class="field"><span>Minimum speed (%)</span><input type="number" step="1" min="0" max="100" data-cfg="environment.circulation_fans.min_percent"></label>
+              <label class="field"><span>Fans on above (°C)</span><input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_on_c"></label>
+              <label class="field"><span>Fans off below (°C)</span><input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_off_c"></label>
+              <label class="field"><span>Full speed at (°C)</span><input type="number" step="0.5" data-cfg="environment.circulation_fans.auto_full_c"></label>
+              <label class="field"><span>Kick-start (s)</span><input type="number" step="0.1" data-cfg="environment.circulation_fans.kick_start_s"></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h3>Light</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="environment.light.enabled"> Enabled</label>
+              <label class="field"><span>Mode</span>
+                <select data-cfg="environment.light.mode">
+                  <option value="photoperiod">photoperiod</option>
+                  <option value="fixed">fixed brightness</option>
+                  <option value="off">off</option>
+                </select>
+              </label>
+              <label class="field"><span>Lights on at</span><input type="time" data-cfg="environment.light.on_time"></label>
+              <label class="field"><span>Lights off at</span><input type="time" data-cfg="environment.light.off_time"></label>
+              <label class="field"><span>Day brightness (%)</span><input type="number" step="1" min="0" max="100" data-cfg="environment.light.brightness_percent"></label>
+              <label class="field"><span>Fixed brightness (%)</span><input type="number" step="1" min="0" max="100" data-cfg="environment.light.fixed_percent"></label>
+              <label class="field"><span>Fade over (minutes)</span><input type="number" step="1" min="0" data-cfg="environment.light.fade_minutes"></label>
+              <label class="field"><span>Brightness cap (%)</span><input type="number" step="1" min="0" max="100" data-cfg="environment.light.max_percent"></label>
+            </div>
+            <p class="hint block" id="light-photoperiod"></p>
+          </div>
+
+          <div class="card">
+            <header><h3>Run clock</h3></header>
+            <dl class="kv" id="run-info"></dl>
+            <div class="btn-group" style="margin-top:16px">
+              <button class="btn primary" id="btn-run-start">Start a new run (day 0)</button>
+              <button class="btn" id="btn-run-reset">Clear the run clock</button>
+            </div>
+            <p class="hint block">Dosing phases and the run day are both measured from the run start.
+              Stopping a cycle keeps the clock, so you can resume where you left off.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================= SCHEDULES & pH -->
+      <section class="page" id="page-schedules">
+        <div class="card feature">
+          <header><h2>pH cutoff → waste</h2><div class="spacer"></div>
+            <span class="pill" id="ph-state"><span class="dot"></span><span>—</span></span>
+          </header>
+          <div class="fields three">
+            <label class="check"><input type="checkbox" data-cfg="ph_control.enabled"> Enabled</label>
+            <label class="field"><span>Cutoff pH</span><input type="number" step="0.05" data-cfg="ph_control.waste_cutoff_ph"></label>
+            <label class="field"><span>Trigger when the pH is</span>
+              <select data-cfg="ph_control.cutoff_direction">
+                <option value="below">at or below the cutoff</option>
+                <option value="above">at or above the cutoff</option>
+              </select>
+            </label>
+            <label class="field"><span>Confirming readings</span><input type="number" step="1" min="1" data-cfg="ph_control.confirm_samples"></label>
+            <label class="field"><span>Waste pump run (s)</span><input type="number" step="1" data-cfg="ph_control.waste_pump_run_s"></label>
+            <label class="field"><span>Rest between dumps (s)</span><input type="number" step="10" data-cfg="ph_control.waste_cooldown_s"></label>
+            <label class="field"><span>Most dumps per day</span><input type="number" step="1" min="1" data-cfg="ph_control.max_dumps_per_day"></label>
+            <label class="field"><span>Refill pump</span>
+              <select data-cfg="ph_control.refill_pump">
+                <option value="initial">initial flow pump</option>
+                <option value="reuse">reuse pump</option>
+              </select>
+            </label>
+            <label class="field"><span>Refill run (s)</span><input type="number" step="1" data-cfg="ph_control.refill_run_s"></label>
+            <label class="check"><input type="checkbox" data-cfg="ph_control.pause_reuse_during_dump"> Stop the reuse pump while dumping</label>
+            <label class="check"><input type="checkbox" data-cfg="ph_control.refill_after_dump"> Refill with fresh broth afterwards</label>
+          </div>
+          <div class="chart-wrap" id="chart-ph-cutoff" style="margin-top:16px"></div>
+        </div>
+
+        <div class="card">
+          <header><h2>Pump flow rates</h2><div class="spacer"></div>
+            <label class="check compact"><input type="checkbox" data-cfg="dosing.enabled"> Run dosing schedules during a cycle</label>
+          </header>
+          <div class="fields three">
+            <label class="field"><span>Initial pump (oz/min)</span><input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.initial"></label>
+            <label class="field"><span>Reuse pump (oz/min)</span><input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.reuse"></label>
+            <label class="field"><span>Waste pump (oz/min)</span><input type="number" step="0.05" data-cfg="dosing.flow_rates_oz_per_min.waste"></label>
+          </div>
+          <p class="hint block">Measure a pump once — run it 60 s into a measuring cup — and enter the result.
+            Every figure in ounces is converted to a run time with it.</p>
+        </div>
+
+        <div class="grid cols-2" id="schedule-cards"></div>
+      </section>
+
+      <!-- ========================================== STATUS REPORT -->
+      <section class="page" id="page-status">
+        <div class="grid cols-4" id="status-summary"></div>
+        <div class="card">
+          <header><h2>Components</h2><div class="spacer"></div>
+            <span class="dim mono" id="status-stamp" style="font-size:11px"></span></header>
+          <div class="scroll-x"><table class="data" id="status-table"></table></div>
+        </div>
+        <div class="grid cols-2">
+          <div class="card">
+            <header><h2>Sensors &amp; buses</h2></header>
+            <div class="scroll-x"><table class="data" id="status-sensors"></table></div>
+          </div>
+          <div class="card">
+            <header><h2>Active alarms</h2></header>
+            <div class="notice-list" id="status-alarms"></div>
+          </div>
+        </div>
+        <div class="card">
+          <header><h2>Command &amp; event log</h2><div class="spacer"></div>
+            <button class="btn small" id="btn-events-refresh">Refresh</button>
+          </header>
+          <div class="scroll-x"><table class="data" id="status-events"></table></div>
+        </div>
+      </section>
+
+      <!-- ========================================= MANUAL CONTROL -->
+      <section class="page" id="page-manual">
+        <div class="card feature">
+          <header><h2>Operating mode</h2><div class="spacer"></div>
+            <span class="pill" id="manual-mode"><span class="dot"></span><span>—</span></span>
+          </header>
+          <div class="row">
+            <div class="btn-group">
+              <button class="btn" id="btn-mode-auto">AUTO — the engine drives</button>
+              <button class="btn" id="btn-mode-manual">MANUAL — you drive</button>
+            </div>
+            <span class="spacer"></span>
+            <button class="btn danger" id="btn-all-off">All outputs off</button>
+          </div>
+          <p class="hint block">Manual commands are refused in AUTO mode, because the engine would override them on its
+            next cycle. Switching to MANUAL suspends automatic control but keeps every safety limit —
+            the Peltier duty governor, pump run limits and over-temperature shutdown all still apply.</p>
+        </div>
+
+        <div class="grid cols-2">
+          <div class="card">
+            <header><h2>Peltier</h2><div class="spacer"></div>
+              <span class="pill" id="pelt-gov"><span class="dot"></span><span>—</span></span>
+            </header>
+            <div class="stack">
+              <div class="slider-row">
+                <input type="range" id="pelt-percent" min="0" max="45" step="1" value="0">
+                <output id="pelt-percent-out">0 %</output>
+              </div>
+              <div class="btn-group">
+                <button class="btn" id="btn-pelt-cold">Cool</button>
+                <button class="btn" id="btn-pelt-hot">Heat</button>
+                <button class="btn" id="btn-pelt-off">Off</button>
+                <span class="spacer"></span>
+                <button class="btn danger small" id="btn-pelt-stop">Latch stop</button>
+                <button class="btn small" id="btn-pelt-reset">Clear fault</button>
+              </div>
+              <div class="chart-wrap" id="chart-governor"></div>
+              <dl class="kv" id="pelt-info"></dl>
+              <div class="btn-group" id="pelt-modules"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h2>Pumps</h2></header>
+            <div id="pump-controls"></div>
+            <p class="hint block">Each pump stops itself at its run limit. Dosing by ounces uses the measured
+              flow rate from the Schedules page.</p>
+          </div>
+
+          <div class="card">
+            <header><h2>Light</h2></header>
+            <div class="stack">
+              <div class="slider-row">
+                <input type="range" id="light-percent" min="0" max="100" step="1" value="0">
+                <output id="light-percent-out">0 %</output>
+              </div>
+              <div class="btn-group">
+                <button class="btn" data-light="100">Full</button>
+                <button class="btn" data-light="50">50 %</button>
+                <button class="btn" data-light="0">Off</button>
+                <span class="spacer"></span>
+                <input type="number" id="light-fade-s" class="w-xs" value="10" min="0" step="1">
+                <button class="btn small" id="btn-light-fade">Fade over s</button>
+              </div>
+              <dl class="kv" id="light-info"></dl>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h2>Fans &amp; humidifier</h2></header>
+            <div class="device-row">
+              <div class="name">Circulation fans<small id="fan-chan">ch 0 + 1</small></div>
+              <div class="btn-group state">
+                <button class="btn small" data-fan="100">100 %</button>
+                <button class="btn small" data-fan="0">Off</button>
+              </div>
+              <div class="slider-row controls">
+                <input type="range" id="fan-percent" min="0" max="100" step="1" value="0">
+                <output id="fan-percent-out">0 %</output>
+              </div>
+            </div>
+            <div id="switch-controls"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================= SENSORS -->
+      <section class="page" id="page-sensors">
+        <div class="grid cols-2">
+          <div class="card">
+            <header><h2>Readings</h2><div class="spacer"></div>
+              <button class="btn small" id="btn-sensor-read">Read now</button>
+            </header>
+            <div class="scroll-x"><table class="data" id="sensor-readings"></table></div>
+          </div>
+
+          <div class="card">
+            <header><h2>pH probe</h2></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="sensors.ph.enabled"> Enabled</label>
+              <label class="field"><span>ADS1115 channel</span>
+                <select data-cfg="sensors.ph.ads_channel">
+                  <option value="0">A0</option><option value="1">A1</option>
+                  <option value="2">A2</option><option value="3">A3</option>
+                </select>
+              </label>
+              <label class="field"><span>Samples per reading</span><input type="number" min="5" step="5" data-cfg="sensors.ph.samples_per_read"></label>
+              <label class="field"><span>Read every (s)</span><input type="number" min="1" step="1" data-cfg="sensors.ph.read_interval_s"></label>
+              <label class="field"><span>Smoothing samples</span><input type="number" min="1" step="1" data-cfg="sensors.ph.smoothing_samples"></label>
+              <label class="field"><span>Manual offset (pH)</span><input type="number" step="0.01" data-cfg="sensors.ph.offset_ph"></label>
+            </div>
+            <div class="subhead">Calibration</div>
+            <dl class="kv" id="ph-cal-info"></dl>
+            <div class="stack" id="cal-points" style="margin-top:12px"></div>
+            <div class="btn-group" style="margin-top:12px">
+              <button class="btn small" id="btn-cal-add">Add a buffer point</button>
+              <button class="btn primary small" id="btn-cal-save">Fit and save</button>
+              <span class="spacer"></span>
+              <button class="btn small danger" id="btn-cal-clear">Delete calibration</button>
+            </div>
+            <p class="hint block">Rinse the probe, put it in a buffer, wait for the live voltage to settle,
+              then capture that row.</p>
+          </div>
+
+          <div class="card">
+            <header><h3>SHT40 — temperature &amp; humidity</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="sensors.sht40.enabled"> Enabled</label>
+              <label class="field"><span>Smoothing samples</span><input type="number" min="1" step="1" data-cfg="sensors.sht40.smoothing_samples"></label>
+              <label class="field"><span>Temperature offset (°C)</span><input type="number" step="0.05" data-cfg="sensors.sht40.temp_offset_c"></label>
+              <label class="field"><span>Humidity offset (%)</span><input type="number" step="0.1" data-cfg="sensors.sht40.humidity_offset_pct"></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h3>BMP388 — pressure</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="sensors.bmp388.enabled"> Enabled</label>
+              <label class="check"><input type="checkbox" data-cfg="sensors.bmp388.show_altitude"> Estimate altitude</label>
+              <label class="field"><span>Pressure offset (hPa)</span><input type="number" step="0.1" data-cfg="sensors.bmp388.pressure_offset_hpa"></label>
+              <label class="field"><span>Temperature offset (°C)</span><input type="number" step="0.05" data-cfg="sensors.bmp388.temp_offset_c"></label>
+              <label class="field"><span>Sea-level pressure (hPa)</span><input type="number" step="0.05" data-cfg="sensors.bmp388.sea_level_hpa"></label>
+              <label class="field"><span>Smoothing samples</span><input type="number" min="1" step="1" data-cfg="sensors.bmp388.smoothing_samples"></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <header><h3>Polling &amp; alarm limits</h3></header>
+            <div class="fields">
+              <label class="field"><span>Poll every (s)</span><input type="number" min="0.2" step="0.1" data-cfg="sensors.poll_interval_s"></label>
+              <label class="field"><span>Reactor temperature from</span>
+                <select data-cfg="sensors.temperature_source">
+                  <option value="average">the average of both sensors</option>
+                  <option value="sht40">SHT40 only</option>
+                  <option value="bmp388">BMP388 only</option>
+                </select>
+              </label>
+            </div>
+            <div class="subhead">Alarm limits</div>
+            <div class="scroll-x"><table class="data" id="alarm-table"></table></div>
+          </div>
+
+          <div class="card">
+            <header><h3>DS18B20 heatsink sensors</h3></header>
+            <div class="fields">
+              <label class="check"><input type="checkbox" data-cfg="sensors.ds18b20.enabled"> Enabled</label>
+              <label class="field"><span>Shut the Peltier down above (°C)</span><input type="number" step="1" data-cfg="sensors.ds18b20.max_temp_c"></label>
+              <label class="field"><span>Check every (s)</span><input type="number" step="0.5" data-cfg="sensors.ds18b20.check_interval_s"></label>
+              <label class="field"><span>Failures before stopping</span><input type="number" step="1" min="1" data-cfg="sensors.ds18b20.max_read_failures"></label>
+              <label class="field"><span>Module 1 sensor IDs</span><input type="text" id="ds-mod1" placeholder="28-00000…, 28-00000…"></label>
+              <label class="field"><span>Module 2 sensor IDs</span><input type="text" id="ds-mod2" placeholder="28-00000…"></label>
+            </div>
+            <p class="hint block" id="ds-found"></p>
+            <p class="hint">With no heatsink sensor configured there is no over-temperature protection —
+              keep the fans running.</p>
+          </div>
+
+          <div class="card span-2">
+            <header><h3>Wiring &amp; hardware limits</h3></header>
+            <div class="fields three">
+              <label class="field"><span>I²C bus</span><input type="number" step="1" data-cfg="hardware.i2c_bus"></label>
+              <label class="field"><span>PCA9685 frequency (Hz)</span><input type="number" step="50" data-cfg="hardware.pca9685_frequency_hz"></label>
+              <label class="field"><span>Light channel</span><input type="number" step="1" min="0" max="15" data-cfg="hardware.channels.light"></label>
+              <label class="field"><span>Humidifier GPIO</span><input type="number" step="1" data-cfg="hardware.gpio.humidifier"></label>
+              <label class="field"><span>Peltier fan GPIO</span><input type="number" step="1" data-cfg="hardware.gpio.peltier_fan"></label>
+              <label class="field"><span>Oxygen fan GPIO</span><input type="number" step="1" data-cfg="hardware.gpio.oxygen_fan"></label>
+              <label class="field"><span>Initial pump limit (s)</span><input type="number" step="5" data-cfg="hardware.pumps.initial.max_run_s"></label>
+              <label class="field"><span>Reuse pump limit (s)</span><input type="number" step="5" data-cfg="hardware.pumps.reuse.max_run_s"></label>
+              <label class="field"><span>Waste pump limit (s)</span><input type="number" step="5" data-cfg="hardware.pumps.waste.max_run_s"></label>
+              <label class="field"><span>Peltier supply (V)</span><input type="number" step="0.1" data-cfg="hardware.peltier.supply_voltage_v"></label>
+              <label class="field"><span>Peltier ramp (%/s)</span><input type="number" step="1" data-cfg="hardware.peltier.ramp_rate_pct_per_s"></label>
+              <label class="field"><span>Direction dwell (s)</span><input type="number" step="1" data-cfg="hardware.peltier.direction_dwell_s"></label>
+            </div>
+            <div class="subhead">Peltier duty governor — hard capped</div>
+            <div class="fields three">
+              <label class="field"><span>Stage 1 (%)</span><input type="number" step="1" max="45" data-cfg="hardware.peltier.duty_cycle.stage1_percent"></label>
+              <label class="field"><span>Stage 1 (s)</span><input type="number" step="0.5" max="7.5" data-cfg="hardware.peltier.duty_cycle.stage1_seconds"></label>
+              <label class="field"><span>Stage 2 (%)</span><input type="number" step="1" max="25" data-cfg="hardware.peltier.duty_cycle.stage2_percent"></label>
+              <label class="field"><span>Stage 2 (s)</span><input type="number" step="1" max="60" data-cfg="hardware.peltier.duty_cycle.stage2_seconds"></label>
+              <label class="field"><span>Cooldown (s)</span><input type="number" step="10" min="300" data-cfg="hardware.peltier.duty_cycle.cooldown_seconds"></label>
+            </div>
+            <p class="hint block">These five values may only be made <em>stricter</em>. The server clamps them to
+              45 % / 7.5 s / 25 % / 60 s / 300 s on load and on every save.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================================================== LOGS -->
+      <section class="page" id="page-logs">
+        <div class="grid cols-3">
+          <div class="card">
+            <header><h2>Logger</h2></header>
+            <dl class="kv" id="logs-status"></dl>
+            <div class="subhead">Retention</div>
+            <div class="stack">
+              <label class="field"><span>Keep files for (days, 0 = forever)</span>
+                <input type="number" step="1" min="0" data-cfg="logging.retain_days"></label>
+              <label class="field"><span>Chart points kept in memory</span>
+                <input type="number" step="60" min="60" data-cfg="logging.live_buffer_points"></label>
+              <label class="check compact"><input type="checkbox" data-cfg="logging.pretty"> Pretty-print the JSON</label>
+              <label class="check compact"><input type="checkbox" data-cfg="logging.log_commands"> Record commands and events</label>
+              <button class="btn small" id="btn-logs-prune">Delete files past the retention window</button>
+            </div>
+          </div>
+          <div class="card span-2">
+            <header><h2>Log files</h2><div class="spacer"></div>
+              <button class="btn small" id="btn-logs-refresh">Refresh</button>
+            </header>
+            <div class="scroll-x"><table class="data" id="logs-table"></table></div>
+            <p class="hint block" id="logs-dir"></p>
+          </div>
+        </div>
+        <div class="card">
+          <header><h2>What a sample looks like</h2></header>
+          <pre class="code" id="sample-preview"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ======================================================== modal -->
+<div class="modal-backdrop" id="modal-backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title">Confirm</h2>
+    <p id="modal-body"></p>
+    <div id="modal-extra"></div>
+    <div class="modal-actions">
+      <button class="btn" id="modal-cancel">Cancel</button>
+      <button class="btn danger-solid" id="modal-confirm">Confirm</button>
     </div>
-    <div class="card" style="margin-top:14px">
-      <header><h2>What a sample looks like</h2></header>
-      <pre class="mono dim" id="sample-preview" style="margin:0;font-size:11px;overflow-x:auto"></pre>
-    </div>
-  </section>
-</main>
+  </div>
+</div>
 
 <div class="toast-stack" id="toasts"></div>
 
