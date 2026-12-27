@@ -165,6 +165,22 @@ def main() -> int:
     print("  Ctrl-C to shut down (every output is driven off on exit).")
     print("=" * 66)
 
+    # The Controllers scripts simply require root for /sys/class/pwm and
+    # pinctrl.  Refusing to start would take the sensors and logging down with
+    # the Peltier, so say it plainly instead and keep everything else running.
+    pwm = engine.backend.health().get("peltier_pwm") or {}
+    if not pwm.get("ok"):
+        as_root = hasattr(os, "geteuid") and os.geteuid() == 0
+        print()
+        print("  !! The Peltier's hardware PWM is not usable:")
+        print(f"     {pwm.get('error', 'unavailable')}")
+        if not as_root:
+            print("     Run as root, exactly as the Controllers scripts do:")
+            print("         sudo python3 run.py")
+        print("     Everything else — sensors, logging, pumps, fans, light —"
+              " keeps working.")
+        print()
+
     open_browser = not args.no_browser and config.get("server.open_browser", True)
     if open_browser and wait_for_server(host, port):
         kiosk = not args.windowed and bool(config.get("ui.fullscreen", True))

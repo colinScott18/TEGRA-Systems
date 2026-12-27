@@ -199,6 +199,9 @@ DEFAULTS: Dict[str, Any] = {
         },
         "peltier": {
             "pwm_frequency_hz": 25000,
+            # None = auto-detect, as Controllers/peltier_controller.py does.
+            # Set e.g. "pwmchip0" to pin it to one chip.
+            "pwm_chip": None,
             "rpwm_pins": [13, 19],
             "lpwm_pins": [12, 18],
             "cold_uses": "RPWM",

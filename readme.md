@@ -197,12 +197,25 @@ pip3 install adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
 sudo python3 run.py      # root can always reach /sys/class/pwm and pinctrl
 ```
 
-### Running it without root
+### The Peltier needs root — same as the Controllers scripts
 
-The Peltier's PWM lives in `/sys/class/pwm`, which is root-only by default —
-without access the Peltier faults with
-`Permission denied: '/sys/class/pwm/pwmchip0/pwm1/enable'` the first time
-cooling is called for, and the engine emergency-stops. To run as your own user:
+`Controllers/peltier_controller.py` refuses to run unless it is root, because
+`/sys/class/pwm` and `pinctrl` are root-only. This application works the same
+way, so the normal way to run it on the Pi is:
+
+```bash
+sudo python3 run.py
+```
+
+Without root the Peltier faults with
+`Permission denied: '/sys/class/pwm/pwmchip0/pwm1/enable'`. The application does
+not refuse to start over it — sensors, logging, pumps, fans and the light keep
+working — but it prints the problem at startup and **Status report → Sensors &
+buses** shows `peltier_pwm` as failed, so you see it before anything calls for
+cooling.
+
+If you would rather not use root, install the udev rule and join the `gpio`
+group instead:
 
 ```bash
 sudo cp deploy/99-tegra-pwm.rules /etc/udev/rules.d/
@@ -213,13 +226,16 @@ sudo usermod -aG gpio $USER        # then log out and back in
 Exporting a PWM channel creates a new `pwmN` directory whose attributes stay
 root-only until udev re-applies those permissions, so the application waits for
 write access after an export and retries briefly rather than writing straight
-away. **Status report → Sensors & buses** shows `peltier_pwm` before you ever
-drive the Peltier, so a permission problem is visible up front rather than at
-the first call for cooling.
+away.
+
+The chip is auto-detected as the first one reporting two channels, exactly as
+the controller does. To pin it, set `hardware.peltier.pwm_chip` (for example
+`"pwmchip0"`) — the same knob as `PWM_CHIP` at the top of
+`Controllers/peltier_controller.py`.
 
 Run it as a service and start the kiosk browser at login with the files in
-`deploy/`. The systemd unit runs as root, so it needs none of the above. If a
-sensor library is missing the rest of the app keeps working and the Status page
+`deploy/`. The systemd unit already runs as root. If a sensor library is
+missing the rest of the app keeps working and the Status page
 reports that sensor as unavailable.
 
 ## API

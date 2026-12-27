@@ -123,6 +123,7 @@ class PiBackend(Backend):
         self._ads_fds: Dict[int, int] = {}
         self._tool = shutil.which("pinctrl") or shutil.which("raspi-gpio")
         self._pwm_chip: Optional[str] = None
+        self._pwm_chip_name = (hw.get("peltier", {}) or {}).get("pwm_chip") or None
         self._pwm_period_ns: Dict[int, int] = {}
         self._pwm_ready = set()
         self._sht = None
@@ -305,16 +306,30 @@ class PiBackend(Backend):
 
     # ------------------------------------------------------- hardware PWM
     def _find_chip(self) -> str:
+        """Pick the PWM chip exactly as Controllers/peltier_controller.py does:
+        an explicit override wins, otherwise the first chip reporting two
+        channels, which is what 'dtoverlay=pwm-2chan' gives."""
         if self._pwm_chip:
             return self._pwm_chip
-        for path in sorted(glob.glob("/sys/class/pwm/pwmchip*")):
-            try:
-                with open(f"{path}/npwm", encoding="utf-8") as handle:
-                    if int(handle.read().strip()) >= 2:
-                        self._pwm_chip = path
-                        return path
-            except Exception:                                      # noqa: BLE001
-                continue
+        if self._pwm_chip_name:                       # hardware.peltier.pwm_chip
+            path = f"/sys/class/pwm/{self._pwm_chip_name}"
+            if not os.path.isdir(path):
+                raise RuntimeError(
+                    f"PWM chip {self._pwm_chip_name} is not in /sys/class/pwm. "
+                    "Clear hardware.peltier.pwm_chip to auto-detect it.")
+            self._pwm_chip = path
+            return path
+        candidates = sorted(glob.glob("/sys/class/pwm/pwmchip*"))
+        for exact in (True, False):
+            for path in candidates:
+                try:
+                    with open(f"{path}/npwm", encoding="utf-8") as handle:
+                        channels = int(handle.read().strip())
+                except Exception:                                  # noqa: BLE001
+                    continue
+                if channels == 2 if exact else channels >= 2:
+                    self._pwm_chip = path
+                    return path
         raise RuntimeError(
             "No 2-channel PWM chip in /sys/class/pwm. Add 'dtoverlay=pwm-2chan' "
             "to /boot/firmware/config.txt and reboot.")
