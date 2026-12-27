@@ -5,8 +5,23 @@
 ;   sudo systemctl enable --now tegra-reactor
 ;   journalctl -u tegra-reactor -f
 ;
-; Root is needed for /sys/class/pwm and pinctrl (the Peltier drive).
-; Edit WorkingDirectory/ExecStart if the project lives somewhere else.
+; Two paths below have to match your Pi. Check them before enabling:
+;
+;   1. The interpreter. It must be the one with the CircuitPython libraries
+;      installed — the same python your Controllers scripts run under, which
+;      is the virtual environment beside the project folder, not
+;      /usr/bin/python3. The system python almost certainly cannot import
+;      'board', and the SHT40 and BMP388 would read as unavailable:
+;
+;          /home/pi/env/bin/python3 -c "import board"      # must print nothing
+;
+;   2. The project folder, in WorkingDirectory and in both Exec lines.
+;
+; Root is needed for /sys/class/pwm and pinctrl (the Peltier drive), hence
+; User=root; running the venv's python under sudo keeps its site-packages.
+;
+; ExecStopPost drives every output off after the engine stops, so it needs a
+; working interpreter just as much as ExecStart does.
 
 [Unit]
 Description=TEGRA Reactor control engine and dashboard
@@ -16,9 +31,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/home/pi/TEGRA-Reactor
-ExecStart=/usr/bin/python3 /home/pi/TEGRA-Reactor/run.py --no-browser --host 0.0.0.0
-ExecStopPost=/usr/bin/python3 /home/pi/TEGRA-Reactor/run.py --off
+WorkingDirectory=/home/pi/TEGRA-Systems
+ExecStart=/home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py --no-browser --host 0.0.0.0
+ExecStopPost=/home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py --off
 Restart=on-failure
 RestartSec=5
 KillSignal=SIGTERM

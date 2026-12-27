@@ -22,6 +22,7 @@ import signal
 import socket
 import subprocess
 import sys
+import textwrap
 import time
 import webbrowser
 
@@ -179,6 +180,21 @@ def main() -> int:
             print("         sudo python3 run.py")
         print("     Everything else — sensors, logging, pumps, fans, light —"
               " keeps working.")
+        print()
+
+    # Same reasoning for the I2C sensors: a missing library is nearly always
+    # the wrong interpreter, and that is worth saying at the console rather
+    # than leaving it to be discovered on the status page.
+    health = engine.backend.health()
+    missing = [name for name in ("sht40", "bmp388")
+               if not (health.get(name) or {}).get("ok")]
+    if missing and not engine.backend.simulated:
+        detail = (health.get(missing[0]) or {}).get("error") or "unavailable"
+        print()
+        print(f"  !! {' and '.join(missing).upper()} unavailable:")
+        for line in textwrap.wrap(detail, 70):
+            print(f"     {line}")
+        print("     The reactor still runs; those readings will be blank.")
         print()
 
     open_browser = not args.no_browser and config.get("server.open_browser", True)

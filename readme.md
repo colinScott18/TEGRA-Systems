@@ -198,11 +198,45 @@ sudo nano /boot/firmware/config.txt
 sudo reboot
 sudo i2cdetect -y 1      # expect 40 (PCA9685), 44 (SHT40), 48 (ADS1115), 76/77 (BMP388)
 
-# optional, only for SHT40/BMP388:
-pip3 install adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
+# the SHT40 and BMP388 need the CircuitPython libraries, in a venv:
+python3 -m venv ~/env
+~/env/bin/pip install adafruit-blinka \
+    adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
 
-sudo python3 run.py      # root can always reach /sys/class/pwm and pinctrl
+sudo ~/env/bin/python3 run.py    # root reaches /sys/class/pwm and pinctrl,
+                                 # the venv reaches the sensor libraries
 ```
+
+### Run it with the interpreter that has the sensor libraries
+
+This trips everyone up once. Two separate requirements have to be met by the
+*same* process: root, for `/sys/class/pwm` and `pinctrl`, and the
+CircuitPython libraries, which live in whatever virtual environment they were
+installed into — the same one the `Controllers/` scripts use.
+
+`sudo python3 run.py` satisfies the first and fails the second: `sudo` runs
+`/usr/bin/python3`, which cannot `import board`, and both the SHT40 and the
+BMP388 report as unavailable. Give `sudo` the venv's interpreter by absolute
+path instead — `sudo` does not read your `PATH`, so an activated venv is not
+enough:
+
+```bash
+sudo /home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py
+```
+
+Check which interpreter has them with:
+
+```bash
+/home/pi/env/bin/python3 -c "import board"      # must print nothing
+```
+
+Do not install them into the system python to get around this. On Pi OS
+Bookworm and later PEP 668 blocks it, and `--break-system-packages` puts the
+apt-managed packages at risk.
+
+If a sensor library is missing, the startup banner says so and names the
+interpreter that cannot import it, and **Status report → Sensors & buses**
+shows the same message plus a `python` row with the running interpreter.
 
 ### The Peltier needs root — same as the Controllers scripts
 
@@ -211,7 +245,7 @@ sudo python3 run.py      # root can always reach /sys/class/pwm and pinctrl
 way, so the normal way to run it on the Pi is:
 
 ```bash
-sudo python3 run.py
+sudo /home/pi/env/bin/python3 run.py
 ```
 
 Without root the Peltier faults with
@@ -241,9 +275,12 @@ the controller does. To pin it, set `hardware.peltier.pwm_chip` (for example
 `Controllers/peltier_controller.py`.
 
 Run it as a service and start the kiosk browser at login with the files in
-`deploy/`. The systemd unit already runs as root. If a sensor library is
-missing the rest of the app keeps working and the Status page
-reports that sensor as unavailable.
+`deploy/`. The systemd unit runs as root and points at the venv interpreter;
+**check the two paths at the top of it against your Pi before enabling it** —
+the project folder and that interpreter. `ExecStopPost`, which drives every
+output off when the engine stops, needs a working interpreter just as much as
+`ExecStart` does. If a sensor library is missing the rest of the app keeps
+working and the Status page reports that sensor as unavailable.
 
 ## API
 

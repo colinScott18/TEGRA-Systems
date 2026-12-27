@@ -173,11 +173,16 @@ class PiBackend(Backend):
         """
         names = " ".join(packages)
         return (f"{type(exc).__name__}: {exc}. "
-                f"Not importable by {sys.executable}. Install it for THIS "
-                f"interpreter: sudo {sys.executable} -m pip install {names} "
-                f"— or, if you installed it in a virtual environment, start "
-                f"the dashboard with that environment's python "
-                f"(sudo /path/to/venv/bin/python run.py).")
+                f"Not importable by {sys.executable}, which is running this "
+                f"application. The Controllers scripts use a virtual "
+                f"environment ('env', beside the project folder) that has "
+                f"these libraries — start the dashboard with ITS python, "
+                f"keeping the absolute path so sudo still finds it: "
+                f"sudo /home/pi/env/bin/python3 /path/to/run.py. "
+                f"Installing into the system python instead "
+                f"({sys.executable} -m pip install {names}) is blocked on "
+                f"Pi OS Bookworm and later by PEP 668, and forcing past that "
+                f"risks the apt-managed packages.")
 
     def _init_sensors(self, config: Dict) -> None:
         sensors = config.get("sensors", {})
