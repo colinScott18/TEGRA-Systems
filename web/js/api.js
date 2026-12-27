@@ -38,6 +38,8 @@
     allOff: (reason) => request('POST', '/api/all-off', { reason }),
     command: (device, action, payload) => request('POST', '/api/command', { device, action, payload: payload || {} }),
 
+    resetDutyProfile: () => request('POST', '/api/peltier/duty-profile/reset'),
+
     startCycle: (fresh) => request('POST', '/api/cycle/start', { fresh: fresh !== false }),
     stopCycle: (reason) => request('POST', '/api/cycle/stop', { reason }),
     shutdown: (reason) => request('POST', '/api/shutdown', { confirm: true, reason }),

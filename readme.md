@@ -84,14 +84,19 @@ python tests/test_logfile.py     JSON log integrity across restarts
 These apply in **every** mode — the automatic engine and the manual page both
 go through the same device objects, so neither can bypass them.
 
-* **Peltier duty governor (hard cap).** At most **75 % for 10 s**, then at most
-  **50 % for 20 s**, then **off for 5 minutes**. The clock starts when output
-  begins and keeps running while it is on; stopping early does *not* shorten
-  the cooldown, so the limiter cannot be reset by toggling. The configuration
-  file may only make these values stricter — the server clamps them to
-  75 / 10 / 50 / 20 / 300 on load and on every save. Note this is above the
-  `ABS_MAX_DUTY = 50` in `Controllers/peltier_controller.py`: the ceiling was
-  raised deliberately, so make sure the heatsinks and supply suit it.
+* **Peltier duty governor.** At most *stage 1* for its time, then at most
+  *stage 2* for its time, then **off for the cooldown**, commissioned at
+  **75 % for 10 s → 50 % for 20 s → off for 5 minutes**. The clock starts when
+  output begins and keeps running while it is on; stopping early does *not*
+  shorten the cooldown, so the limiter cannot be reset by toggling. The profile
+  is yours to set — **Manual control → Duty governor** — and applies the moment
+  you leave the field; *Restore the recommended profile* puts it back. Only the
+  machine's own limits are fixed: a duty cycle is 0–100 % and a duration cannot
+  be negative. The page says what a setting means, including when it goes above
+  the `ABS_MAX_DUTY = 50` in `Controllers/peltier_controller.py`, or leaves the
+  hot side too little time to shed heat. An absolute ceiling applies on top of
+  both stages, and the supply-voltage cap and the DS18B20 over-temperature
+  cut-out are unaffected by any of it.
 * **Direction interlock.** Only one BTS7960 side is ever in PWM mode; both
   sides are driven low before the other starts, with a ramp and a dwell at zero
   before reversing.

@@ -26,7 +26,7 @@ paths.EVENT_LOG_FILE = os.path.join(SANDBOX, "events.jsonl")
 paths.RUN_STATE_FILE = os.path.join(SANDBOX, "run_state.json")
 paths.ensure_dirs()
 
-from tegra.config import ConfigStore                           # noqa: E402
+from tegra.config import ConfigStore, RECOMMENDED_DUTY_CYCLE   # noqa: E402
 from tegra.devices import DutyGovernor                          # noqa: E402
 from tegra.engine import Engine                                 # noqa: E402
 
@@ -53,24 +53,35 @@ def section(title):
 section("Configuration")
 config = ConfigStore(paths.CONFIG_FILE)
 check("defaults load", config.get("hardware.peltier.duty_cycle.stage1_percent") == 75.0)
+# The profile is the operator's to set; only the machine's own limits hold.
 config.set_path("hardware.peltier.duty_cycle.stage1_percent", 90.0)
-check("stage 1 percent cannot exceed 75",
-      config.get("hardware.peltier.duty_cycle.stage1_percent") == 75.0,
+check("stage 1 percent can be raised from the dashboard",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 90.0,
+      str(config.get("hardware.peltier.duty_cycle.stage1_percent")))
+config.set_path("hardware.peltier.duty_cycle.stage1_percent", 140.0)
+check("a duty cycle above 100 % is impossible",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 100.0,
       str(config.get("hardware.peltier.duty_cycle.stage1_percent")))
 config.set_path("hardware.peltier.duty_cycle.stage2_seconds", 600.0)
-check("stage 2 seconds cannot exceed 20",
-      config.get("hardware.peltier.duty_cycle.stage2_seconds") == 20.0,
-      str(config.get("hardware.peltier.duty_cycle.stage2_seconds")))
-config.set_path("hardware.peltier.duty_cycle.stage1_percent", 60.0)
-check("a stricter stage 1 is accepted",
-      config.get("hardware.peltier.duty_cycle.stage1_percent") == 60.0)
-config.set_path("hardware.peltier.duty_cycle.stage1_percent", 75.0)
+check("stage 2 seconds can be lengthened",
+      config.get("hardware.peltier.duty_cycle.stage2_seconds") == 600.0)
+config.set_path("hardware.peltier.duty_cycle.stage1_seconds", -4.0)
+check("a stage cannot have a negative duration",
+      config.get("hardware.peltier.duty_cycle.stage1_seconds") == 0.1,
+      str(config.get("hardware.peltier.duty_cycle.stage1_seconds")))
 config.set_path("hardware.peltier.duty_cycle.cooldown_seconds", 5.0)
-check("cooldown cannot drop below 300 s",
-      config.get("hardware.peltier.duty_cycle.cooldown_seconds") == 300.0)
-config.set_path("hardware.peltier.abs_max_duty_percent", 100.0)
-check("absolute duty cap stays at 75 %",
-      config.get("hardware.peltier.abs_max_duty_percent") == 75.0)
+check("a shorter cooldown is accepted",
+      config.get("hardware.peltier.duty_cycle.cooldown_seconds") == 5.0)
+config.update({"hardware": {"peltier": {
+    "duty_cycle": dict(RECOMMENDED_DUTY_CYCLE)}}})
+check("the recommended profile restores 75 / 10 / 50 / 20 / 300",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 75.0
+      and config.get("hardware.peltier.duty_cycle.stage2_seconds") == 20.0
+      and config.get("hardware.peltier.duty_cycle.cooldown_seconds") == 300.0)
+config.set_path("hardware.peltier.abs_max_duty_percent", 140.0)
+check("the absolute ceiling cannot exceed 100 %",
+      config.get("hardware.peltier.abs_max_duty_percent") == 100.0)
+config.set_path("hardware.peltier.abs_max_duty_percent", 75.0)
 config.update({"environment": {"temperature": {"setpoint_c": 27.5}}})
 check("nested patch merges", config.get("environment.temperature.setpoint_c") == 27.5)
 check("sibling keys survive a patch",
@@ -106,6 +117,22 @@ for _ in range(20):
     t += 0.1
     gov.update(t, 0.1, True)
 check("cooldown entered after stage 2", gov.state == DutyGovernor.COOLDOWN, gov.state)
+
+# a profile set from the dashboard reaches the governor unchanged
+custom = DutyGovernor({"stage1_percent": 90, "stage1_seconds": 4,
+                       "stage2_percent": 65, "stage2_seconds": 90,
+                       "cooldown_seconds": 30})
+check("the governor honours an operator profile",
+      (custom.stage1_percent, custom.stage1_seconds, custom.stage2_percent,
+       custom.stage2_seconds, custom.cooldown_seconds) == (90.0, 4.0, 65.0, 90.0, 30.0),
+      f"{custom.stage1_percent}/{custom.stage1_seconds}/{custom.stage2_percent}"
+      f"/{custom.stage2_seconds}/{custom.cooldown_seconds}")
+impossible = DutyGovernor({"stage1_percent": 300, "stage1_seconds": -1,
+                           "stage2_percent": -20, "stage2_seconds": 5,
+                           "cooldown_seconds": -10})
+check("the governor still refuses impossible values",
+      impossible.stage1_percent == 100.0 and impossible.stage1_seconds > 0
+      and impossible.stage2_percent == 0.0 and impossible.cooldown_seconds == 0.0)
 check("cooldown forbids output", gov.allowed_percent(t) == 0.0)
 check("cooldown is ~300 s", 295 <= gov.cooldown_remaining(t) <= 300.1,
       str(gov.cooldown_remaining(t)))

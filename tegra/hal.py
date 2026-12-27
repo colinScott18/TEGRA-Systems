@@ -21,6 +21,7 @@ import random
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from typing import Dict, List, Optional, Sequence
@@ -159,14 +160,47 @@ class PiBackend(Backend):
         except Exception as exc:                                   # noqa: BLE001
             self._errors["pca9685"] = str(exc)
 
+    @staticmethod
+    def _library_hint(exc: Exception, *packages: str) -> str:
+        """Name the interpreter in the message.
+
+        Nearly every "sensor not initialised" on a working Pi is the same
+        thing: the CircuitPython wheels are installed for one interpreter and
+        the application is being run with another — typically because they
+        were installed as the user, or into a venv, and the application is
+        started with sudo.  Saying which python is missing what turns a
+        mystery into a one-line fix.
+        """
+        names = " ".join(packages)
+        return (f"{type(exc).__name__}: {exc}. "
+                f"Not importable by {sys.executable}. Install it for THIS "
+                f"interpreter: sudo {sys.executable} -m pip install {names} "
+                f"— or, if you installed it in a virtual environment, start "
+                f"the dashboard with that environment's python "
+                f"(sudo /path/to/venv/bin/python run.py).")
+
     def _init_sensors(self, config: Dict) -> None:
         sensors = config.get("sensors", {})
         try:
             import board                                           # type: ignore
             i2c = board.I2C()
-        except Exception as exc:                                   # noqa: BLE001
-            self._errors["i2c_board"] = str(exc)
+        except ImportError as exc:
+            reason = self._library_hint(
+                exc, "adafruit-blinka", "adafruit-circuitpython-sht4x",
+                "adafruit-circuitpython-bmp3xx")
+            # Both sensors hang off this import, so both must say why.
+            self._errors["i2c_board"] = reason
+            self._errors["sht40"] = reason
+            self._errors["bmp388"] = reason
             return
+        except Exception as exc:                                   # noqa: BLE001
+            reason = (f"board.I2C() failed: {exc}. Is I2C enabled "
+                      "(raspi-config → Interface Options → I2C)?")
+            self._errors["i2c_board"] = reason
+            self._errors["sht40"] = reason
+            self._errors["bmp388"] = reason
+            return
+        self._errors.pop("i2c_board", None)
         if sensors.get("sht40", {}).get("enabled", True):
             try:
                 import adafruit_sht4x                              # type: ignore
@@ -178,7 +212,14 @@ class PiBackend(Backend):
                         self._errors.pop("sht40", None)
                         break
                     except Exception as exc:                       # noqa: BLE001
-                        self._errors["sht40"] = str(exc)
+                        tried = ", ".join(
+                            f"0x{int(a):02X}"
+                            for a in sensors["sht40"].get("addresses", [0x44]))
+                        self._errors["sht40"] = (
+                            f"no SHT40 answered at {tried}: {exc}")
+            except ImportError as exc:
+                self._errors["sht40"] = self._library_hint(
+                    exc, "adafruit-circuitpython-sht4x")
             except Exception as exc:                               # noqa: BLE001
                 self._errors["sht40"] = str(exc)
         if sensors.get("bmp388", {}).get("enabled", True):
@@ -195,7 +236,14 @@ class PiBackend(Backend):
                         self._errors.pop("bmp388", None)
                         break
                     except Exception as exc:                       # noqa: BLE001
-                        self._errors["bmp388"] = str(exc)
+                        tried = ", ".join(
+                            f"0x{int(a):02X}"
+                            for a in sensors["bmp388"].get("addresses", [0x77, 0x76]))
+                        self._errors["bmp388"] = (
+                            f"no BMP388 answered at {tried}: {exc}")
+            except ImportError as exc:
+                self._errors["bmp388"] = self._library_hint(
+                    exc, "adafruit-circuitpython-bmp3xx")
             except Exception as exc:                               # noqa: BLE001
                 self._errors["bmp388"] = str(exc)
 

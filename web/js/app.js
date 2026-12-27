@@ -252,8 +252,64 @@
     $('#log-rotation').value = Util.get(state.config, 'logging.file_rotation', 'daily');
   }
 
+  function renderGovernorFields() {
+    if (!state.config) return;
+    const box = $('#gov-warnings');
+    if (!box) return;
+    const d = Util.get(state.config, 'hardware.peltier.duty_cycle', {});
+    const ceiling = Number(Util.get(state.config, 'hardware.peltier.abs_max_duty_percent', 75));
+    const s1 = Number(d.stage1_percent || 0), t1 = Number(d.stage1_seconds || 0);
+    const s2 = Number(d.stage2_percent || 0), t2 = Number(d.stage2_seconds || 0);
+    const cool = Number(d.cooldown_seconds || 0);
+
+    const onTime = t1 + t2;
+    const period = onTime + cool;
+    $('#gov-summary').textContent = period
+      ? `${s1} % for ${t1} s, then ${s2} % for ${t2} s, then off for ${Util.duration(cool)} `
+        + `— ${((onTime / period) * 100).toFixed(0)} % of the time under load.`
+      : '';
+
+    // Say what a setting means for the hardware; never silently accept or
+    // silently refuse it.
+    const notes = [];
+    const worst = Math.max(s1, s2);
+    if (worst > ceiling) {
+      notes.push(['warning',
+        `The absolute ceiling of ${ceiling} % overrides these stages: the Peltier `
+        + `will never exceed ${ceiling} %.`]);
+    }
+    if (worst > 50) {
+      notes.push(['warning',
+        `Above the 50 % that Controllers/peltier_controller.py was written to `
+        + `(ABS_MAX_DUTY). Make sure the heatsinks and supply suit ${worst} %.`]);
+    }
+    if (cool < 60 && onTime > 0) {
+      notes.push(['serious',
+        `A ${Util.duration(cool)} cooldown after ${Util.duration(onTime)} under load gives the `
+        + 'hot side very little time to shed heat. The over-temperature cut-out is '
+        + 'the only thing left between this and a cooked module.']);
+    }
+    if (cool === 0) {
+      notes.push(['critical',
+        'With no cooldown the governor never forces the output off: the Peltier '
+        + 'can run at the stage 2 ceiling indefinitely.']);
+    }
+    box.innerHTML = '';
+    if (notes.length) {
+      const list = Util.el('div', { class: 'notice-list', style: 'margin-top:14px' });
+      notes.forEach(([level, text]) => {
+        list.appendChild(Util.el('div', { class: 'notice', 'data-level': level }, [
+          Util.el('time', { text: level === 'warning' ? 'note' : level }),
+          Util.el('span', { text })
+        ]));
+      });
+      box.appendChild(list);
+    }
+  }
+
   function renderConfigDerived() {
     if (!state.config) return;
+    renderGovernorFields();
     const oxygen = Util.get(state.config, 'environment.oxygen', {});
     const cycle = (oxygen.on_s || 0) + (oxygen.off_s || 0);
     $('#oxygen-duty').textContent = cycle
@@ -841,7 +897,7 @@
         Util.el('td', { class: 'mono', text: readings[name] || (frame.heatsink[name.split(':')[1]] !== undefined
           ? `${Util.fmt(frame.heatsink[name.split(':')[1]], 2)} °C` : '—') }),
         Util.el('td', { class: 'mono dim', text: entry.last_ok_ts ? Util.clock(entry.last_ok_ts) : 'never' }),
-        Util.el('td', { class: 'mono', text: entry.error || `${entry.fails} failures` })
+        Util.el('td', { class: 'mono wrap', text: entry.error || `${entry.fails} failures` })
       ]));
     });
     Object.entries(status.health).forEach(([name, entry]) => {
@@ -855,6 +911,18 @@
         Util.el('td', { class: 'mono', text: entry.error || 'ok' })
       ]));
     });
+    const python = status.backend.python;
+    if (python) {
+      sensorBody.appendChild(Util.el('tr', {}, [
+        Util.el('td', { text: 'python' }),
+        Util.el('td', {}, [Util.el('span', { class: 'pill' }, [
+          Util.el('span', { class: 'dot' }), Util.el('span', { text: 'running' })
+        ])]),
+        Util.el('td', { class: 'mono', text: '—' }),
+        Util.el('td', { class: 'mono dim', text: '—' }),
+        Util.el('td', { class: 'mono wrap', text: python })
+      ]));
+    }
     sensorTable.appendChild(sensorBody);
 
     const alarms = $('#status-alarms');
@@ -1230,6 +1298,27 @@
       act(Api.estop('dashboard button'), 'Emergency stop engaged'));
     $('#side-health').addEventListener('click', showAlarms);
 
+    $$('[data-goto]').forEach((button) => {
+      button.addEventListener('click', () => showPage(button.dataset.goto));
+    });
+
+    $('#btn-gov-reset').addEventListener('click', async () => {
+      const ok = await confirmDialog({
+        title: 'Restore the recommended duty profile',
+        body: 'The governor goes back to the figures the reactor was commissioned with.',
+        points: ['75 % for 10 s', 'then 50 % for 20 s', 'then off for 5 minutes'],
+        confirmLabel: 'Restore it', danger: false
+      });
+      if (!ok) return;
+      try {
+        await Api.resetDutyProfile();
+        state.config = await Api.getConfig();
+        applyConfigToFields();
+        renderConfigDerived();
+        toast('Duty profile restored', 'ok');
+      } catch (error) { toast(error.message, 'error'); }
+    });
+
     // ---- cycle ----
     const startCycle = async (fresh) => {
       if (fresh) {
@@ -1467,5 +1556,27 @@
     setInterval(() => { if (state.page === 'logs') loadLogs(); }, 10000);
   }
 
-  document.addEventListener('DOMContentLoaded', boot);
+  // boot() is async: an exception in it would otherwise be an unhandled
+  // rejection, leaving the whole dashboard stuck on "starting…" with no clue
+  // as to why. Say what broke, on the page and in the console.
+  document.addEventListener('DOMContentLoaded', () => {
+    boot().catch((error) => {
+      console.error('TEGRA dashboard failed to start:', error);
+      const brand = $('#brand-backend');
+      if (brand) brand.textContent = 'start failed';
+      const banner = $('#estop-banner');
+      if (banner) {
+        banner.classList.add('show');
+        banner.innerHTML = '';
+        banner.appendChild(Util.el('strong', { text: 'DASHBOARD FAILED TO START' }));
+        banner.appendChild(Util.el('span', {
+          text: `${error && error.message ? error.message : error}`
+        }));
+        banner.appendChild(Util.el('span', { class: 'spacer' }));
+        banner.appendChild(Util.el('button', {
+          class: 'btn', text: 'Reload', onclick: () => window.location.reload()
+        }));
+      }
+    });
+  });
 })();

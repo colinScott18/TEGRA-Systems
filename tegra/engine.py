@@ -16,6 +16,7 @@ humidifier limits, fail-safe on shutdown) is enforced in every mode.
 import json
 import os
 import threading
+import sys
 import time
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -812,7 +813,10 @@ class Engine:
             "ts": time.time(),
             "backend": {"name": self.backend.name, "simulated": self.backend.simulated,
                         "platform": "windows" if paths.IS_WINDOWS else "posix",
-                        "is_pi": hal.is_raspberry_pi()},
+                        "is_pi": hal.is_raspberry_pi(),
+                        # Which python is running matters: a missing sensor
+                        # library is nearly always installed for another one.
+                        "python": sys.executable},
             "mode": self.mode,
             "estop": self.estop,
             "estop_reason": self.estop_reason,

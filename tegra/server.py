@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlparse
 
+from . import config as cfgmod
 from . import paths
 from .config import ConfigStore
 from .engine import Engine
@@ -121,6 +122,14 @@ class Api:
                                   body.get("payload", {}))
 
         # ---------------- cycle ----------------
+        @self.route("POST", "/api/peltier/duty-profile/reset")
+        def _duty_reset(query, body):
+            """Put the duty governor back to the commissioned profile."""
+            config.update({"hardware": {"peltier": {
+                "duty_cycle": dict(cfgmod.RECOMMENDED_DUTY_CYCLE)}}})
+            return {"ok": True,
+                    "duty_cycle": config.get("hardware.peltier.duty_cycle")}
+
         @self.route("POST", "/api/cycle/start")
         def _cycle_start(query, body):
             return engine.start_cycle(fresh=bool((body or {}).get("fresh", True)))
@@ -229,6 +238,16 @@ class RequestHandler(BaseHTTPRequestHandler):
     server_version = "TEGRA/1.0"
     api: Api = None                                                 # type: ignore
     quiet = True
+
+    # HTTP/1.1 so the dashboard can keep its connections open.  Under 1.0 every
+    # one of the three polls a second built a new TCP connection and dropped it
+    # into TIME_WAIT; after a while the browser's per-host pool is full of
+    # sockets going nowhere and the page stops updating, while a fresh client
+    # still works.  Every response here sends Content-Length, which is what
+    # keep-alive requires.
+    protocol_version = "HTTP/1.1"
+    # Do not let an abandoned connection hold its thread for ever.
+    timeout = 65
 
     def log_message(self, fmt, *args):                              # noqa: A003
         if not self.quiet:

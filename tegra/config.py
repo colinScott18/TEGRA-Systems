@@ -237,17 +237,35 @@ DEFAULTS: Dict[str, Any] = {
     "server": {"host": "127.0.0.1", "port": 8800, "open_browser": True},
 }
 
-# Hard limits that a config file is never allowed to raise.
+# The duty governor's profile is the operator's to set from the dashboard.
+# What stays fixed are the limits of the machine itself: a duty cycle is a
+# percentage, and a duration cannot be negative.  Everything between those
+# bounds is a decision about the hardware, not about the software.
 HARD_CAPS = {
-    "hardware.peltier.abs_max_duty_percent": 75.0,
-    "hardware.peltier.duty_cycle.stage1_percent": 75.0,
-    "hardware.peltier.duty_cycle.stage1_seconds": 10.0,
-    "hardware.peltier.duty_cycle.stage2_percent": 50.0,
-    "hardware.peltier.duty_cycle.stage2_seconds": 20.0,
+    "hardware.peltier.abs_max_duty_percent": 100.0,
+    "hardware.peltier.duty_cycle.stage1_percent": 100.0,
+    "hardware.peltier.duty_cycle.stage2_percent": 100.0,
+    "hardware.peltier.duty_cycle.stage1_seconds": 3600.0,
+    "hardware.peltier.duty_cycle.stage2_seconds": 3600.0,
+    "hardware.peltier.duty_cycle.cooldown_seconds": 86400.0,
 }
-# Minimums a config file is never allowed to lower.
 HARD_FLOORS = {
-    "hardware.peltier.duty_cycle.cooldown_seconds": 300.0,
+    "hardware.peltier.abs_max_duty_percent": 0.0,
+    "hardware.peltier.duty_cycle.stage1_percent": 0.0,
+    "hardware.peltier.duty_cycle.stage2_percent": 0.0,
+    "hardware.peltier.duty_cycle.stage1_seconds": 0.1,
+    "hardware.peltier.duty_cycle.stage2_seconds": 0.1,
+    "hardware.peltier.duty_cycle.cooldown_seconds": 0.0,
+}
+
+# What the profile is set to when "restore the recommended profile" is used:
+# the figures the reactor was commissioned with.
+RECOMMENDED_DUTY_CYCLE = {
+    "stage1_percent": 75.0,
+    "stage1_seconds": 10.0,
+    "stage2_percent": 50.0,
+    "stage2_seconds": 20.0,
+    "cooldown_seconds": 300.0,
 }
 
 
