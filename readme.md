@@ -1,0 +1,193 @@
+# TEGRA Reactor control
+
+A full control application for the bioreactor described by the scripts in
+`Controllers/`: live dashboard, data logging to JSON, environment set points,
+dosing schedules, a pH-driven waste cycle, a complete manual control panel, a
+status report, and sensor configuration.
+
+It runs on the Raspberry Pi against the real hardware and on Windows against a
+built-in physical simulation, from the same code. **Only the Python standard
+library is required** — no Flask, no pip wheels to build on the Pi.
+
+---
+
+## Running it
+
+```
+python run.py                 auto-detect hardware, open the dashboard full screen
+python run.py --sim           force the simulation (default on Windows)
+python run.py --pi            force the real hardware backend
+python run.py --windowed      normal window instead of kiosk / full screen
+python run.py --no-browser    headless (service, SSH)
+python run.py --port 8801     another port
+python run.py --off           drive every output off and exit (use after a crash)
+```
+
+The dashboard opens full screen automatically: Chromium `--kiosk` on the Pi,
+Chrome or Edge app mode on Windows. Closing the window leaves the reactor
+running; the URL is printed on the console. `Ctrl-C` shuts the engine down and
+drives every output off.
+
+Tests (no hardware needed):
+
+```
+python tests/test_core.py        control engine, safety, API, scheduling
+python tests/test_logfile.py     JSON log integrity across restarts
+```
+
+## Pages
+
+| Page | What it is for |
+|---|---|
+| **Dashboard** | Live tiles, four charts, logging interval and file controls, control summary, recent activity |
+| **Environment** | Every set point: temperature, humidity, oxygen cycling, circulation fans, photoperiod, and the run clock |
+| **Schedules & pH** | Dosing phases per pump (e.g. 5 oz/day for 4 days, then 3 oz/day for 3 weeks), pump flow rates, and the pH cutoff that dumps the broth to waste |
+| **Status report** | Every component: state, output, wiring, runtime, cycles, who commanded it, health; sensor/bus health, active alarms, and the command log |
+| **Manual control** | Direct control of the Peltier (with the live duty governor), all three pumps (by seconds or by ounces), light (set or fade), fans, humidifier, heatsink fan and oxygen fan |
+| **Sensors** | Enable/disable, offsets, smoothing, polling rates, alarm limits, DS18B20 heatsink IDs, pH calibration, wiring and hardware limits |
+| **Data logs** | Logger state, retention, the list of log files with download links, and a preview of a sample |
+
+## Safety rules the software enforces
+
+These apply in **every** mode — the automatic engine and the manual page both
+go through the same device objects, so neither can bypass them.
+
+* **Peltier duty governor (hard cap).** At most **45 % for 7.5 s**, then at most
+  **25 % for 60 s**, then **off for 5 minutes**. The clock starts when output
+  begins and keeps running while it is on; stopping early does *not* shorten
+  the cooldown, so the limiter cannot be reset by toggling. The configuration
+  file may only make these values stricter — the server clamps them to
+  45 / 7.5 / 25 / 60 / 300 on load and on every save.
+* **Direction interlock.** Only one BTS7960 side is ever in PWM mode; both
+  sides are driven low before the other starts, with a ramp and a dwell at zero
+  before reversing.
+* **Over-temperature.** A DS18B20 above the limit, or unreadable too many times
+  in a row, latches a fault and forces the Peltier off.
+* **Pump run limits.** Every pump stops itself at its maximum continuous run
+  time; a dose in ounces that would exceed it is refused rather than truncated.
+* **Humidifier limits.** Longest run and minimum rest between runs.
+* **Fans fail safe ON**, Peltier and pumps fail safe OFF.
+* **Emergency stop** (button, or `Shift+Esc`) drives everything off and latches.
+* On exit, Ctrl-C, SIGTERM or a control-loop error, every output is driven off.
+
+## Hardware map (from `Controllers/`)
+
+| Device | Connection |
+|---|---|
+| Circulation fans A/B | PCA9685 ch 0, 1 (always driven together) |
+| Initial / reuse / waste pumps | PCA9685 ch 4, 5, 6 → DRV8871 (full on/off) |
+| Grow light | PCA9685 ch 15 → MOSFET |
+| Peltier modules 1, 2 | sysfs PWM 25 kHz: LPWM GPIO12/18, RPWM GPIO13/19; enables GPIO5/6 and GPIO17/27 |
+| Humidifier | GPIO23 |
+| Peltier cooling fan | GPIO24 |
+| Oxygen fan | GPIO25 |
+| SHT40 | I²C 0x44 (temperature, humidity) |
+| BMP388 | I²C 0x77/0x76 (pressure, temperature) |
+| pH SEN0161 | ADS1115 0x48, channel A0 |
+| Heatsink sensors | DS18B20 on 1-Wire (GPIO4) |
+
+Every channel, pin and limit above is editable on the **Sensors** page and
+stored in `data/config.json`.
+
+## Data
+
+Everything the app writes lives in `data/` (override with `TEGRA_DATA_DIR`):
+
+```
+data/config.json             the whole configuration
+data/logs/tegra-YYYYMMDD.json   sample logs (daily by default)
+data/events.jsonl            every command, fault and state change
+data/run_state.json          run clock, dose history, waste dumps
+data/ph_calibration.json     pH probe fit
+```
+
+A sample log file is a single JSON document:
+
+```json
+{
+  "meta": { "reactor": "TEGRA Reactor", "created": "…", "interval_s": 10.0 },
+  "samples": [
+    { "ts": 1798376574.6, "iso": "…",
+      "sensors":   { "temp_c": 24.5, "humidity_pct": 64.5, "pressure_hpa": 1013.0,
+                     "ph": 6.8, "ph_volts": 1.94, "dew_point_c": 17.4,
+                     "heatsink_max_c": null, "heatsink": {} },
+      "actuators": { "peltier": { "direction": "hot", "duty_percent": 10,
+                                  "governor_state": "stage2", "modules": [...] },
+                     "circulation_fans_percent": 0, "light_percent": 80,
+                     "humidifier_on": false, "peltier_fan_on": true,
+                     "oxygen_fan_on": false, "pumps": {...} },
+      "control":   { "mode": "auto", "estop": false, "run_day": 0.05,
+                     "notes": { "temperature": "hot 10 % (error -1.20 C)", ... } } }
+  ]
+}
+```
+
+The closing `]}` is rewritten after every sample, so the file parses with
+`json.load` at any moment — including after a power cut — and a later run
+appends to it rather than overwriting it. Interval, rotation (daily / hourly /
+by size / one file) and retention are set on the Dashboard and Data logs pages.
+
+## Dosing schedules
+
+A schedule is a list of phases measured from the run start (**Environment →
+Start a new run**). The default initial-pump schedule is the example asked for:
+
+| Phase | Days | Dose | Every |
+|---|---|---|---|
+| Start-up | 4 | 5 oz | 24 h |
+| Maintenance | 21 | 3 oz | 24 h |
+
+Ounces are converted to a run time with each pump's measured flow rate
+(Schedules page) — run a pump for 60 s into a measuring cup once and enter the
+result. The last phase can repeat indefinitely.
+
+## pH cutoff
+
+When pH crosses the cutoff (default: at or below 5.5) for the configured number
+of consecutive readings, the waste pump runs for a set time, optionally after
+stopping the reuse pump, and the reactor is optionally refilled by the initial
+pump. A rest time between dumps and a daily dump limit prevent it from looping.
+
+## Raspberry Pi set-up
+
+```bash
+sudo raspi-config        # Interface Options → I2C → enable
+sudo nano /boot/firmware/config.txt
+#   dtoverlay=pwm-2chan
+#   dtoverlay=w1-gpio
+#   dtparam=audio=off
+sudo reboot
+sudo i2cdetect -y 1      # expect 40 (PCA9685), 44 (SHT40), 48 (ADS1115), 76/77 (BMP388)
+
+# optional, only for SHT40/BMP388:
+pip3 install adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
+
+sudo python3 run.py      # root is needed for /sys/class/pwm and pinctrl
+```
+
+Run it as a service and start the kiosk browser at login with the files in
+`deploy/`. If a sensor library is missing the rest of the app keeps working and
+the Status page reports that sensor as unavailable.
+
+## API
+
+The dashboard is a thin client over a JSON API, so anything can be scripted:
+
+```
+GET  /api/status                full status report
+GET  /api/live                  latest sample + device states
+GET  /api/series?minutes=30     chart points
+GET  /api/events?limit=200      command and event log
+GET  /api/config                the whole configuration
+POST /api/config                deep-merge patch
+POST /api/mode                  {"mode": "auto" | "manual"}
+POST /api/command               {"device": "...", "action": "...", "payload": {...}}
+POST /api/estop  /api/estop/clear  /api/all-off
+POST /api/run/start  /api/run/reset
+GET  /api/sensors/ph            one pH reading
+POST /api/sensors/ph/calibrate  {"points": [{"ph": 7, "volts": 2.0}, …]}
+GET  /api/logs                  log files;  /download/<file> to fetch one
+```
+
+Manual `/api/command` calls are refused while the engine is in AUTO mode, since
+the engine would override them on its next cycle.

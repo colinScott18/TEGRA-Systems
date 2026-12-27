@@ -1,0 +1,28 @@
+; systemd unit for the TEGRA Reactor control engine (headless).
+;
+;   sudo cp deploy/tegra-reactor.service /etc/systemd/system/
+;   sudo systemctl daemon-reload
+;   sudo systemctl enable --now tegra-reactor
+;   journalctl -u tegra-reactor -f
+;
+; Root is needed for /sys/class/pwm and pinctrl (the Peltier drive).
+; Edit WorkingDirectory/ExecStart if the project lives somewhere else.
+
+[Unit]
+Description=TEGRA Reactor control engine and dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/pi/TEGRA-Reactor
+ExecStart=/usr/bin/python3 /home/pi/TEGRA-Reactor/run.py --no-browser --host 0.0.0.0
+ExecStopPost=/usr/bin/python3 /home/pi/TEGRA-Reactor/run.py --off
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

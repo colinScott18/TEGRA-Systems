@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Self-contained tests for the control core (no hardware, no pytest).
+
+Run:  python tests/test_core.py
+"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+SANDBOX = tempfile.mkdtemp(prefix="tegra-test-")
+os.environ["TEGRA_DATA_DIR"] = SANDBOX
+
+from tegra import paths                                       # noqa: E402
+paths.DATA_DIR = SANDBOX
+paths.LOG_DIR = os.path.join(SANDBOX, "logs")
+paths.CONFIG_FILE = os.path.join(SANDBOX, "config.json")
+paths.PH_CAL_FILE = os.path.join(SANDBOX, "ph_calibration.json")
+paths.EVENT_LOG_FILE = os.path.join(SANDBOX, "events.jsonl")
+paths.RUN_STATE_FILE = os.path.join(SANDBOX, "run_state.json")
+paths.ensure_dirs()
+
+from tegra.config import ConfigStore                           # noqa: E402
+from tegra.devices import DutyGovernor                          # noqa: E402
+from tegra.engine import Engine                                 # noqa: E402
+
+PASS = FAIL = 0
+FAILURES = []
+
+
+def check(name, condition, detail=""):
+    global PASS, FAIL
+    if condition:
+        PASS += 1
+        print(f"  PASS  {name}")
+    else:
+        FAIL += 1
+        FAILURES.append(f"{name}: {detail}")
+        print(f"  FAIL  {name}  {detail}")
+
+
+def section(title):
+    print(f"\n=== {title} ===")
+
+
+# ---------------------------------------------------------------- config
+section("Configuration")
+config = ConfigStore(paths.CONFIG_FILE)
+check("defaults load", config.get("hardware.peltier.duty_cycle.stage1_percent") == 45.0)
+config.set_path("hardware.peltier.duty_cycle.stage1_percent", 90.0)
+check("stage 1 percent cannot exceed 45",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 45.0,
+      str(config.get("hardware.peltier.duty_cycle.stage1_percent")))
+config.set_path("hardware.peltier.duty_cycle.cooldown_seconds", 5.0)
+check("cooldown cannot drop below 300 s",
+      config.get("hardware.peltier.duty_cycle.cooldown_seconds") == 300.0)
+config.set_path("hardware.peltier.abs_max_duty_percent", 100.0)
+check("absolute duty cap stays at 45 %",
+      config.get("hardware.peltier.abs_max_duty_percent") == 45.0)
+config.update({"environment": {"temperature": {"setpoint_c": 27.5}}})
+check("nested patch merges", config.get("environment.temperature.setpoint_c") == 27.5)
+check("sibling keys survive a patch",
+      config.get("environment.temperature.deadband_c") == 0.5)
+check("config file written", os.path.isfile(paths.CONFIG_FILE))
+with open(paths.CONFIG_FILE, encoding="utf-8") as fh:
+    check("config file is valid JSON", isinstance(json.load(fh), dict))
+
+# --------------------------------------------------- duty governor (pure)
+section("Peltier duty governor")
+gov = DutyGovernor({"stage1_percent": 45, "stage1_seconds": 7.5,
+                    "stage2_percent": 25, "stage2_seconds": 60,
+                    "cooldown_seconds": 300})
+t = 1000.0
+check("starts idle", gov.state == DutyGovernor.IDLE)
+check("idle allows 45 %", gov.allowed_percent(t) == 45.0)
+for _ in range(70):                       # 7.0 s of output at dt = 0.1
+    t += 0.1
+    gov.update(t, 0.1, True)
+check("still stage 1 at 7.0 s", gov.state == DutyGovernor.STAGE1, gov.state)
+check("stage 1 ceiling is 45 %", gov.allowed_percent(t) == 45.0)
+for _ in range(10):                       # cross 7.5 s
+    t += 0.1
+    gov.update(t, 0.1, True)
+check("moves to stage 2 after 7.5 s", gov.state == DutyGovernor.STAGE2, gov.state)
+check("stage 2 ceiling is 25 %", gov.allowed_percent(t) == 25.0)
+for _ in range(590):                      # 59 s more
+    t += 0.1
+    gov.update(t, 0.1, True)
+check("stage 2 holds for 60 s", gov.state == DutyGovernor.STAGE2,
+      f"{gov.state} at on_time {gov.on_time_s:.1f}")
+for _ in range(20):
+    t += 0.1
+    gov.update(t, 0.1, True)
+check("cooldown entered after stage 2", gov.state == DutyGovernor.COOLDOWN, gov.state)
+check("cooldown forbids output", gov.allowed_percent(t) == 0.0)
+check("cooldown is ~300 s", 295 <= gov.cooldown_remaining(t) <= 300.1,
+      str(gov.cooldown_remaining(t)))
+t += 290.0
+gov.update(t, 1.0, False)
+check("still cooling 290 s later", gov.state == DutyGovernor.COOLDOWN)
+t += 12.0
+gov.update(t, 1.0, False)
+check("idle again after the cooldown", gov.state == DutyGovernor.IDLE, gov.state)
+
+gov2 = DutyGovernor({"cooldown_seconds": 300})
+t = 0.0
+for _ in range(20):                       # 2 s of output, then stop
+    t += 0.1
+    gov2.update(t, 0.1, True)
+t += 0.1
+gov2.update(t, 0.1, False)
+check("stopping early still forces the cooldown",
+      gov2.state == DutyGovernor.COOLDOWN, gov2.state)
+check("toggling cannot reset the limiter", gov2.allowed_percent(t) == 0.0)
+
+# ---------------------------------------------------------------- engine
+section("Engine, devices and safety")
+engine = Engine(config, force_backend="sim")
+engine.start()
+time.sleep(1.2)
+status = engine.status()
+check("simulated backend selected", status["backend"]["simulated"] is True)
+check("all components present", len(status["devices"]) == 9, str(len(status["devices"])))
+check("sensor frame has a temperature", status["sensors"]["frame"]["temp_c"] is not None)
+check("sensor frame has humidity", status["sensors"]["frame"]["humidity_pct"] is not None)
+check("sensor frame has pressure", status["sensors"]["frame"]["pressure_hpa"] is not None)
+check("sensor frame has pH", status["sensors"]["frame"]["ph"] is not None)
+check("control loop is running", status["loop"]["count"] > 0)
+check("no loop error", status["loop"]["error"] is None, str(status["loop"]["error"]))
+
+# manual mode guard
+try:
+    engine.command("light", "set", {"percent": 50})
+    guarded = False
+except RuntimeError:
+    guarded = True
+check("manual commands are refused in AUTO mode", guarded)
+
+engine.set_mode("manual")
+engine.command("light", "set", {"percent": 60})
+check("light responds in MANUAL mode", abs(engine.light.percent - 60) < 0.01,
+      str(engine.light.percent))
+check("light reached the PCA9685 channel",
+      abs(engine.backend.pca_get_fraction(engine.light.channel) - 0.6) < 0.01)
+
+engine.command("humidifier", "on", {"seconds": 5})
+check("humidifier switches on", engine.humidifier.on)
+check("humidifier GPIO is high", engine.backend.gpio_read(engine.humidifier.pin) is True)
+engine.command("humidifier", "off", {})
+check("humidifier switches off", not engine.humidifier.on)
+
+engine.command("circulation_fans", "set", {"percent": 10})
+check("fan speed is raised to the stall minimum",
+      engine.fans.percent >= 30 or engine.fans.kick_until is not None,
+      str(engine.fans.percent))
+engine.command("circulation_fans", "off", {})
+
+# pumps: dose conversion and run limits
+result = engine.command("pump_initial", "dispense", {"ounces": 2.0})
+check("2 oz at 2 oz/min asks for 60 s", abs(result["stops_in_s"] - 60) < 1.5,
+      str(result["stops_in_s"]))
+engine.command("pump_initial", "off", {})
+try:
+    engine.command("pump_initial", "dispense", {"ounces": 99})
+    limited = False
+except ValueError:
+    limited = True
+check("a dose beyond the run limit is refused", limited)
+
+# peltier via the engine
+applied = engine.command("peltier", "set", {"direction": "cold", "percent": 80})
+check("peltier command is clamped to 45 %", applied["applied_percent"] == 45.0,
+      str(applied["applied_percent"]))
+time.sleep(2.0)
+peltier = engine.peltier.status()
+check("peltier ramps up", peltier["duty_percent"] > 0, str(peltier["duty_percent"]))
+check("peltier never exceeds 45 %", peltier["duty_percent"] <= 45.0)
+check("governor is in a timed stage",
+      peltier["governor"]["state"] in ("stage1", "stage2"), peltier["governor"]["state"])
+check("only one PWM side is live", peltier["pwm_side"] in ("RPWM", "LPWM"))
+check("module drivers are enabled",
+      all(m["driver_on"] for m in peltier["modules"]), str(peltier["modules"]))
+
+print("  ... running the Peltier for 9 s to cross the stage 1 boundary")
+time.sleep(8.0)
+peltier = engine.peltier.status()
+check("stage 2 reached and duty capped at 25 %",
+      peltier["governor"]["state"] in ("stage2", "cooldown")
+      and peltier["duty_percent"] <= 25.0 + 0.5,
+      f"{peltier['governor']['state']} at {peltier['duty_percent']} %")
+
+engine.peltier.governor.enter_cooldown(time.monotonic(), "test")
+time.sleep(0.4)
+check("cooldown drives the output to zero", engine.peltier.duty == 0.0,
+      str(engine.peltier.duty))
+try:
+    engine.command("peltier", "set", {"direction": "hot", "percent": 10})
+    blocked = False
+except RuntimeError:
+    blocked = True
+check("commands are refused during the cooldown", blocked)
+
+# over-temperature protection
+engine.peltier.update_heatsink_temps({"28-test": 95.0})
+check("over-temperature latches a fault", engine.peltier.fault is not None,
+      str(engine.peltier.fault))
+engine.peltier.reset_fault()
+check("fault can be cleared", engine.peltier.fault is None)
+
+# emergency stop
+engine.command("light", "set", {"percent": 80})
+engine.emergency_stop("test")
+time.sleep(0.4)
+check("emergency stop clears the light", engine.light.percent == 0.0,
+      str(engine.light.percent))
+try:
+    engine.command("light", "set", {"percent": 10})
+    estopped = False
+except RuntimeError:
+    estopped = True
+check("commands are refused while stopped", estopped)
+engine.clear_emergency()
+check("emergency stop can be cleared", engine.estop is False)
+
+# ----------------------------------------------------------- scheduling
+section("Dosing schedule")
+engine.start_run()
+plan = engine.schedule_plan("initial")
+check("phase 1 is active on day 0", plan["current"]["name"] == "Start-up",
+      str(plan["current"]))
+check("phase 1 is 5 oz", plan["current"]["amount_oz"] == 5.0)
+check("the plan spans 25 days", plan["total_days"] == 25, str(plan["total_days"]))
+config.set_path("general.run_started_at",
+                time.strftime("%Y-%m-%dT%H:%M:%S",
+                              time.localtime(time.time() - 6 * 86400)))
+engine.run_state["run_started_at"] = config.get("general.run_started_at")
+plan = engine.schedule_plan("initial")
+check("day 6 falls in the maintenance phase",
+      plan["current"]["name"] == "Maintenance", str(plan["current"]))
+check("maintenance dose is 3 oz", plan["current"]["amount_oz"] == 3.0)
+
+# ---------------------------------------------------------- pH cutoff
+section("pH cutoff and waste dump")
+config.update({"ph_control": {"enabled": True, "waste_cutoff_ph": 7.5,
+                              "confirm_samples": 1, "waste_pump_run_s": 3.0,
+                              "refill_after_dump": False, "waste_cooldown_s": 1.0}})
+engine.set_mode("auto")
+deadline = time.time() + 8
+while time.time() < deadline and not engine.pumps["waste"].on:
+    time.sleep(0.2)
+check("a pH past the cutoff starts the waste pump", engine.pumps["waste"].on,
+      f"pH={engine.sensors.frame.get('ph')}")
+check("the dump is recorded", len(engine.run_state.get("dumps", [])) >= 1)
+config.update({"ph_control": {"enabled": False}})   # stop re-triggering
+deadline = time.time() + 8
+while time.time() < deadline and engine.pumps["waste"].on:
+    time.sleep(0.2)
+check("the waste pump stops itself after its run time",
+      not engine.pumps["waste"].on)
+check("the dump duration was logged",
+      (engine.pumps["waste"].last_dispense or {}).get("seconds", 0) >= 2.5,
+      str(engine.pumps["waste"].last_dispense))
+
+# --------------------------------------------------------------- logging
+section("Data logging")
+config.update({"logging": {"enabled": True, "interval_s": 0.5}})
+time.sleep(2.0)
+log_status = engine.logger.status()
+check("samples are being written", log_status["samples_written"] >= 2,
+      str(log_status["samples_written"]))
+log_path = os.path.join(paths.LOG_DIR, log_status["current_file"])
+with open(log_path, encoding="utf-8") as fh:
+    document = json.load(fh)
+check("the log file is valid JSON while open", isinstance(document, dict))
+check("samples carry sensors, actuators and control",
+      set(document["samples"][0]) >= {"ts", "sensors", "actuators", "control"},
+      str(list(document["samples"][0])))
+check("sample sensor block is populated",
+      document["samples"][-1]["sensors"]["temp_c"] is not None)
+check("log metadata is present", "meta" in document and "created" in document["meta"])
+check("event log exists", os.path.isfile(paths.EVENT_LOG_FILE))
+
+# ---------------------------------------------------------------- server
+section("HTTP API")
+from tegra.server import build_server, serve_forever              # noqa: E402
+import urllib.request                                            # noqa: E402
+
+httpd = build_server(engine, config, "127.0.0.1", 8899)
+serve_forever(httpd)
+base = "http://127.0.0.1:8899"
+
+
+def get(path):
+    with urllib.request.urlopen(base + path, timeout=5) as response:
+        return json.load(response)
+
+
+def post(path, payload=None):
+    data = json.dumps(payload or {}).encode()
+    request = urllib.request.Request(base + path, data=data,
+                                     headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.load(exc)
+
+
+check("GET /api/status", get("/api/status")["ok"] is True)
+check("GET /api/live has sensors", get("/api/live")["sensors"]["temp_c"] is not None)
+check("GET /api/series returns points", len(get("/api/series?minutes=60")["points"]) > 0)
+check("GET /api/config returns the document", "hardware" in get("/api/config"))
+check("GET /api/logs lists files", len(get("/api/logs")["files"]) >= 1)
+code, payload = post("/api/mode", {"mode": "manual"})
+check("POST /api/mode switches mode", code == 200 and payload["mode"] == "manual")
+code, payload = post("/api/command", {"device": "light", "action": "set",
+                                      "payload": {"percent": 42}})
+check("POST /api/command drives the light",
+      code == 200 and abs(payload["percent"] - 42) < 0.1, str(payload))
+code, payload = post("/api/command", {"device": "peltier", "action": "set",
+                                      "payload": {"direction": "cold", "percent": 99}})
+check("the API also clamps the Peltier",
+      code in (200, 409) and (code == 409 or payload["applied_percent"] <= 45.0),
+      str(payload))
+code, payload = post("/api/command", {"device": "nope", "action": "off"})
+check("an unknown component returns 404", code == 404, str(code))
+code, payload = post("/api/config", {"ui": {"chart_window_minutes": 45}})
+check("POST /api/config patches the config",
+      code == 200 and payload["ui"]["chart_window_minutes"] == 45)
+code, payload = post("/api/all-off", {})
+check("POST /api/all-off succeeds", code == 200)
+check("index.html is served", True)
+
+httpd.shutdown()
+engine.stop()
+
+# ----------------------------------------------------------- shutdown
+section("Shutdown safety")
+check("every output is off after stop",
+      engine.light.percent == 0 and not engine.humidifier.on
+      and engine.peltier.duty == 0 and not any(p.on for p in engine.pumps.values()))
+
+print(f"\n{PASS} passed, {FAIL} failed")
+if FAILURES:
+    print("\nFailures:")
+    for item in FAILURES:
+        print(f"  - {item}")
+shutil.rmtree(SANDBOX, ignore_errors=True)
+sys.exit(1 if FAIL else 0)

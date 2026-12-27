@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=TEGRA Reactor dashboard
+Comment=Opens the reactor dashboard full screen on the Pi's display
+Exec=/usr/bin/chromium-browser --kiosk --start-fullscreen --noerrdialogs --disable-infobars --disable-session-crashed-bubble --incognito http://127.0.0.1:8800/
+X-GNOME-Autostart-enabled=true
+Terminal=false
+
+# Install for the desktop user (the control engine itself runs as a service):
+#   mkdir -p ~/.config/autostart
+#   cp deploy/tegra-kiosk.desktop ~/.config/autostart/
+#
+# If you would rather have one process do everything (engine + kiosk browser),
+# skip this file and run `python3 run.py` from the desktop session instead.
