@@ -194,12 +194,33 @@ sudo i2cdetect -y 1      # expect 40 (PCA9685), 44 (SHT40), 48 (ADS1115), 76/77 
 # optional, only for SHT40/BMP388:
 pip3 install adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
 
-sudo python3 run.py      # root is needed for /sys/class/pwm and pinctrl
+sudo python3 run.py      # root can always reach /sys/class/pwm and pinctrl
 ```
 
+### Running it without root
+
+The Peltier's PWM lives in `/sys/class/pwm`, which is root-only by default —
+without access the Peltier faults with
+`Permission denied: '/sys/class/pwm/pwmchip0/pwm1/enable'` the first time
+cooling is called for, and the engine emergency-stops. To run as your own user:
+
+```bash
+sudo cp deploy/99-tegra-pwm.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo usermod -aG gpio $USER        # then log out and back in
+```
+
+Exporting a PWM channel creates a new `pwmN` directory whose attributes stay
+root-only until udev re-applies those permissions, so the application waits for
+write access after an export and retries briefly rather than writing straight
+away. **Status report → Sensors & buses** shows `peltier_pwm` before you ever
+drive the Peltier, so a permission problem is visible up front rather than at
+the first call for cooling.
+
 Run it as a service and start the kiosk browser at login with the files in
-`deploy/`. If a sensor library is missing the rest of the app keeps working and
-the Status page reports that sensor as unavailable.
+`deploy/`. The systemd unit runs as root, so it needs none of the above. If a
+sensor library is missing the rest of the app keeps working and the Status page
+reports that sensor as unavailable.
 
 ## API
 

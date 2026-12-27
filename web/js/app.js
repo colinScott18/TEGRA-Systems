@@ -68,6 +68,7 @@
         options.points.forEach((point) => list.appendChild(Util.el('li', { text: point })));
         $('#modal-extra').appendChild(list);
       }
+      if (options.node) $('#modal-extra').appendChild(options.node);
       const confirm = $('#modal-confirm');
       const cancel = $('#modal-cancel');
       confirm.textContent = options.confirmLabel || 'Confirm';
@@ -111,6 +112,50 @@
       'Run <span style="font-family:monospace">python run.py</span> to start it again.</div>' +
       '</div>';
     setTimeout(() => { try { window.close(); } catch (_) { /* kiosk */ } }, 2500);
+  }
+
+  /* An alarm is only useful if you can read what it says: the sidebar pill
+     opens the full text, which for a wiring or permission fault is the fix. */
+  async function showAlarms() {
+    const status = state.status;
+    const alarms = (status && status.alarms) || [];
+    const node = Util.el('div', { class: 'alarm-detail' });
+
+    alarms.forEach((alarm) => {
+      const item = Util.el('div', { class: 'item', 'data-level': alarm.level });
+      item.appendChild(Util.el('div', { class: 'who' }, [
+        Util.el('span', { text: alarm.label || alarm.key }),
+        Util.el('em', { text: alarm.level })
+      ]));
+      item.appendChild(Util.el('p', { text: alarm.message }));
+      node.appendChild(item);
+    });
+
+    if (status && status.estop) {
+      const item = Util.el('div', { class: 'item', 'data-level': 'critical' });
+      item.appendChild(Util.el('div', { class: 'who' }, [
+        Util.el('span', { text: 'Emergency stop' }), Util.el('em', { text: 'latched' })
+      ]));
+      item.appendChild(Util.el('p', {
+        text: `${status.estop_reason || 'engaged'} — clear it from the banner once `
+            + 'the cause is dealt with.' }));
+      node.insertBefore(item, node.firstChild);
+    }
+
+    const count = node.childElementCount;
+    const ok = await confirmDialog({
+      title: count
+        ? `${count} thing${count > 1 ? 's need' : ' needs'} attention`
+        : 'Nothing is wrong',
+      body: count
+        ? 'Each entry says which component reported it and what it reported.'
+        : 'Every sensor is reading, no component is faulted and no limit is exceeded.',
+      node: count ? node : null,
+      confirmLabel: 'Open the status report',
+      cancelLabel: 'Close',
+      danger: false
+    });
+    if (ok) showPage('status');
   }
 
   /* -------------------------------------------------------------- router */
@@ -1146,6 +1191,7 @@
 
     $('#btn-estop').addEventListener('click', () =>
       act(Api.estop('dashboard button'), 'Emergency stop engaged'));
+    $('#side-health').addEventListener('click', showAlarms);
 
     // ---- cycle ----
     const startCycle = async (fresh) => {

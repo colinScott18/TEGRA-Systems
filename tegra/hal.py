@@ -13,6 +13,7 @@ Two backends implement the same interface:
 Nothing above this layer touches a device file.
 """
 
+import errno
 import glob
 import math
 import os
@@ -318,27 +319,73 @@ class PiBackend(Backend):
             "No 2-channel PWM chip in /sys/class/pwm. Add 'dtoverlay=pwm-2chan' "
             "to /boot/firmware/config.txt and reboot.")
 
+    PWM_PERMISSION_HELP = (
+        "the PWM sysfs files are not writable by this user. Either run the "
+        "application as root (sudo python run.py, or the systemd unit in "
+        "deploy/), or install the udev rule: "
+        "sudo cp deploy/99-tegra-pwm.rules /etc/udev/rules.d/ && "
+        "sudo udevadm control --reload-rules && sudo udevadm trigger  "
+        "(your user must also be in the 'gpio' group: "
+        "sudo usermod -aG gpio $USER, then log out and back in)")
+
+    @classmethod
+    def _sysfs_write(cls, path: str, value, retries: int = 0) -> None:
+        """Write a sysfs attribute, retrying while udev is still applying
+        ownership to a freshly exported node, and explaining EACCES."""
+        for attempt in range(retries + 1):
+            try:
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(str(value))
+                return
+            except PermissionError:
+                if attempt < retries:
+                    time.sleep(0.05)
+                    continue
+                raise PermissionError(
+                    f"cannot write {path}: {cls.PWM_PERMISSION_HELP}") from None
+            except OSError as exc:
+                # EBUSY and EINVAL happen when a node is mid-configuration;
+                # the period must be set before a non-zero duty cycle.
+                if attempt < retries and exc.errno in (errno.EBUSY, errno.EINVAL):
+                    time.sleep(0.05)
+                    continue
+                raise
+
     @staticmethod
-    def _sysfs_write(path: str, value) -> None:
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(str(value))
+    def _wait_writable(path: str, timeout_s: float = 3.0) -> bool:
+        """A freshly exported PWM node exists before udev has chowned it to
+        the gpio group, so presence is not enough: wait for write access."""
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if os.access(path, os.W_OK):
+                return True
+            time.sleep(0.05)
+        return os.access(path, os.W_OK)
 
     def pwm_setup(self, channel: int, frequency_hz: int) -> None:
         chip = self._find_chip()
         pwm = f"{chip}/pwm{channel}"
         period_ns = int(round(1e9 / max(1, frequency_hz)))
         if not os.path.isdir(pwm):
-            self._sysfs_write(f"{chip}/export", channel)
-            for _ in range(50):
+            try:
+                self._sysfs_write(f"{chip}/export", channel, retries=4)
+            except PermissionError as exc:
+                raise PermissionError(
+                    f"cannot export PWM channel {channel}: "
+                    f"{self.PWM_PERMISSION_HELP}") from exc
+            for _ in range(100):
                 if os.path.exists(f"{pwm}/enable"):
                     break
                 time.sleep(0.02)
             else:
                 raise RuntimeError(f"PWM channel {channel} did not appear after export")
-        self._sysfs_write(f"{pwm}/enable", 0)
-        self._sysfs_write(f"{pwm}/duty_cycle", 0)
-        self._sysfs_write(f"{pwm}/period", period_ns)
-        self._sysfs_write(f"{pwm}/enable", 1)
+        if not self._wait_writable(f"{pwm}/enable"):
+            raise PermissionError(
+                f"{pwm}/enable is not writable: {self.PWM_PERMISSION_HELP}")
+        self._sysfs_write(f"{pwm}/enable", 0, retries=10)
+        self._sysfs_write(f"{pwm}/duty_cycle", 0, retries=10)
+        self._sysfs_write(f"{pwm}/period", period_ns, retries=10)
+        self._sysfs_write(f"{pwm}/enable", 1, retries=10)
         self._pwm_period_ns[channel] = period_ns
         self._pwm_ready.add(channel)
 
@@ -349,7 +396,7 @@ class PiBackend(Backend):
             raise RuntimeError(f"PWM channel {channel} was never set up")
         percent = max(0.0, min(100.0, float(percent)))
         self._sysfs_write(f"{chip}/pwm{channel}/duty_cycle",
-                          int(period * percent / 100.0))
+                          int(period * percent / 100.0), retries=2)
 
     def pwm_disable(self, channel: int) -> None:
         try:
@@ -428,6 +475,22 @@ class PiBackend(Backend):
                       for p in glob.glob("/sys/bus/w1/devices/28-*"))
 
     # ---------------------------------------------------------- lifecycle
+    def pwm_health(self) -> Dict:
+        """Is the Peltier's hardware PWM usable *before* we try to drive it?
+        A permission problem here is the difference between a working cooler
+        and an emergency stop at the first call for cooling."""
+        try:
+            chip = self._find_chip()
+        except Exception as exc:                                   # noqa: BLE001
+            return {"ok": False, "error": str(exc)}
+        for channel in (0, 1):
+            pwm = f"{chip}/pwm{channel}"
+            target = f"{pwm}/enable" if os.path.isdir(pwm) else f"{chip}/export"
+            if not os.access(target, os.W_OK):
+                return {"ok": False,
+                        "error": f"{target} is not writable: {self.PWM_PERMISSION_HELP}"}
+        return {"ok": True, "error": None}
+
     def health(self) -> Dict[str, Dict]:
         return {
             "pca9685": {"ok": self._pca_fd is not None,
@@ -436,6 +499,7 @@ class PiBackend(Backend):
             "bmp388": {"ok": self._bmp is not None, "error": self._errors.get("bmp388")},
             "gpio_tool": {"ok": bool(self._tool), "error": None if self._tool
                           else "pinctrl/raspi-gpio missing"},
+            "peltier_pwm": self.pwm_health(),
         }
 
     def close(self) -> None:
@@ -654,6 +718,7 @@ class SimBackend(Backend):
             "sht40": {"ok": True, "error": None, "simulated": True},
             "bmp388": {"ok": True, "error": None, "simulated": True},
             "gpio_tool": {"ok": True, "error": None, "simulated": True},
+            "peltier_pwm": {"ok": True, "error": None, "simulated": True},
         }
 
     def sim_state(self) -> Dict[str, float]:

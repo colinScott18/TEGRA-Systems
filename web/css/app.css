@@ -188,6 +188,41 @@ main {
 .pill[data-level="accent"] .dot { background: var(--accent); }
 @keyframes pulse { 50% { opacity: .3; } }
 
+button.pill.as-button {
+  font-family: inherit; cursor: pointer; width: 100%; justify-content: flex-start;
+  transition: border-color .12s, background .12s;
+}
+button.pill.as-button:hover { border-color: var(--accent); }
+button.pill.as-button::after {
+  content: '›'; margin-left: auto; opacity: .7; font-size: 13px; line-height: 1;
+}
+
+/* the alarm list inside the dialog */
+.alarm-detail { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3);
+  max-height: 46vh; overflow-y: auto; }
+.alarm-detail .item {
+  padding: var(--s2) var(--s3); border-radius: var(--radius-sm);
+  background: var(--surface-2); box-shadow: inset 2px 0 0 var(--idle);
+}
+.alarm-detail .item[data-level="warning"]  { box-shadow: inset 2px 0 0 var(--warning); }
+.alarm-detail .item[data-level="serious"]  { box-shadow: inset 2px 0 0 var(--serious); }
+.alarm-detail .item[data-level="critical"] { box-shadow: inset 2px 0 0 var(--critical); }
+.alarm-detail .item .who {
+  display: flex; gap: var(--s2); align-items: baseline;
+  font-size: 12.5px; color: var(--text-1);
+}
+.alarm-detail .item .who em {
+  font-style: normal; font-size: 9.5px; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.alarm-detail .item p {
+  margin-top: 2px; font-size: 11.5px; color: var(--text-2);
+  overflow-wrap: anywhere; line-height: 1.5;
+}
+.alarm-detail .item code {
+  font-family: var(--mono); font-size: 11px; color: var(--accent);
+}
+
 button.btn, a.btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
   height: var(--control-h); padding: 0 var(--s3);

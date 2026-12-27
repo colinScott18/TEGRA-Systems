@@ -1,0 +1,20 @@
+# TEGRA Reactor — let the 'gpio' group use the hardware PWM used by the
+# Peltier driver, so the application does not have to run as root.
+#
+#   sudo cp deploy/99-tegra-pwm.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG gpio $USER        # then log out and back in
+#
+# The second chown is the one that matters: exporting a channel creates a new
+# pwmN directory whose attributes are root-only until udev re-applies these
+# permissions, which is why the application also waits for write access after
+# an export rather than writing straight away.
+
+SUBSYSTEM=="pwm*", PROGRAM="/bin/sh -c '\
+    chown -R root:gpio /sys/class/pwm 2>/dev/null;\
+    chmod -R 770 /sys/class/pwm 2>/dev/null;\
+    chown -R root:gpio /sys/devices/platform/*.pwm/pwm/pwmchip* 2>/dev/null;\
+    chmod -R 770 /sys/devices/platform/*.pwm/pwm/pwmchip* 2>/dev/null;\
+    chown -R root:gpio /sys/devices/platform/axi/*.pcie/*.pwm/pwm/pwmchip* 2>/dev/null;\
+    chmod -R 770 /sys/devices/platform/axi/*.pcie/*.pwm/pwm/pwmchip* 2>/dev/null\
+'"
