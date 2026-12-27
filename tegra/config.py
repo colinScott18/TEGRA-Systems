@@ -158,6 +158,20 @@ DEFAULTS: Dict[str, Any] = {
     # of the previous phase and delivers `amount_oz` every `every_hours`.
     "dosing": {
         "enabled": True,
+        # How a scheduled replenishment is served.
+        #   "reuse_while_ph_ok" — one schedule (the 'initial' one) sets how much
+        #       and how often; the broth already in the loop is sent back round
+        #       with the reuse pump for as long as its pH says it is still good,
+        #       and fresh broth is drawn only once it is spent.
+        #   "schedules" — the older behaviour: the initial and reuse schedules
+        #       each run on their own, pH playing no part.
+        "replenish_source": "reuse_while_ph_ok",
+        # Stop reusing this far before the waste cutoff, so broth that is about
+        # to be dumped is not pumped back into the chamber first.
+        "reuse_margin_ph": 0.2,
+        # The reuse reservoir is empty just after a dump, so do not run the
+        # reuse pump dry while the dump cooldown is still running.
+        "reuse_lockout_after_dump": True,
         "flow_rates_oz_per_min": {"initial": 2.0, "reuse": 2.0, "waste": 3.0},
         "schedules": {
             "initial": {

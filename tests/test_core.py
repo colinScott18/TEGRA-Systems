@@ -322,6 +322,86 @@ check("day 6 falls in the maintenance phase",
       plan["current"]["name"] == "Maintenance", str(plan["current"]))
 check("maintenance dose is 3 oz", plan["current"]["amount_oz"] == 3.0)
 
+# ------------------------------------------- replenishing from the reuse loop
+section("Replenishment source follows pH")
+# The decision alone, with the frame handed in, so each branch is exercised
+# without waiting on a dose interval.
+config.update({"ph_control": {"waste_cutoff_ph": 5.5, "cutoff_direction": "below",
+                              "waste_cooldown_s": 600.0},
+               "dosing": {"replenish_source": "reuse_while_ph_ok",
+                          "reuse_margin_ph": 0.2,
+                          "reuse_lockout_after_dump": True}})
+dosing_cfg = config.section("dosing")
+engine.run_state.setdefault("ph", {})["last_dump_ts"] = None
+
+source, why = engine._reuse_decision(dosing_cfg, {"ph": 6.8})
+check("healthy broth is sent round again", source == "reuse", f"{source}: {why}")
+source, why = engine._reuse_decision(dosing_cfg, {"ph": 5.9})
+check("broth above the margin is still reused", source == "reuse", f"{source}: {why}")
+source, why = engine._reuse_decision(dosing_cfg, {"ph": 5.7})
+check("the margin hands over before the cutoff itself",
+      source == "initial", f"{source}: {why}")
+check("and says why", "spent" in why, why)
+source, why = engine._reuse_decision(dosing_cfg, {"ph": 5.2})
+check("spent broth draws fresh", source == "initial", f"{source}: {why}")
+source, why = engine._reuse_decision(dosing_cfg, {"ph": None})
+check("no pH reading falls back to fresh", source == "initial", f"{source}: {why}")
+
+engine.run_state["ph"]["last_dump_ts"] = time.time()
+source, why = engine._reuse_decision(dosing_cfg, {"ph": 6.8})
+check("an empty reservoir after a dump draws fresh",
+      source == "initial" and "dump" in why, f"{source}: {why}")
+engine.run_state["ph"]["last_dump_ts"] = None
+
+config.update({"ph_control": {"cutoff_direction": "above", "waste_cutoff_ph": 8.0}})
+source, why = engine._reuse_decision(config.section("dosing"), {"ph": 7.9})
+check("an upward cutoff hands over on the way up",
+      source == "initial", f"{source}: {why}")
+source, why = engine._reuse_decision(config.section("dosing"), {"ph": 7.0})
+check("and reuses below it", source == "reuse", f"{source}: {why}")
+config.update({"ph_control": {"cutoff_direction": "below", "waste_cutoff_ph": 5.5}})
+
+# A due dose really does come out of the reuse pump.  The control loop is
+# running in its own thread and would serve the same dose, so hold dosing off
+# at the config while the direct calls are made.
+config.update({"dosing": {"enabled": False}})
+time.sleep(0.3)
+engine.pumps["reuse"].turn_off("test setup")
+engine.pumps["initial"].turn_off("test setup")
+doses = engine.run_state.setdefault("doses", {})
+doses.pop("replenish", None)
+engine._dosing_reuse_first(config.section("dosing") | {"enabled": True},
+                           {"ph": 6.8}, doses)
+check("the reuse pump is the one that runs",
+      engine.pumps["reuse"].on and not engine.pumps["initial"].on,
+      f"reuse={engine.pumps['reuse'].on} initial={engine.pumps['initial'].on}")
+check("the dose is attributed to the reuse source",
+      doses.get("replenish", {}).get("source") == "reuse",
+      str(doses.get("replenish")))
+engine.pumps["reuse"].turn_off("test")
+
+# Spent broth sends the same due dose to the fresh pump instead.
+doses.pop("replenish", None)
+engine._dosing_reuse_first(config.section("dosing") | {"enabled": True},
+                           {"ph": 5.0}, doses)
+check("spent broth runs the fresh pump instead",
+      engine.pumps["initial"].on and not engine.pumps["reuse"].on,
+      f"reuse={engine.pumps['reuse'].on} initial={engine.pumps['initial'].on}")
+check("and the dose is attributed to it",
+      doses.get("replenish", {}).get("source") == "initial",
+      str(doses.get("replenish")))
+engine.pumps["initial"].turn_off("test")
+doses.pop("replenish", None)
+config.update({"dosing": {"enabled": True}})
+
+# ...and that a dump in progress holds dosing off entirely.
+engine.run_state["ph"]["stage"] = "dumping"
+engine._dosing({"ph": 6.8}, time.monotonic())
+check("dosing stands down while a dump is running",
+      engine.control_notes["dosing"] == "held — pH dumping",
+      engine.control_notes["dosing"])
+engine.run_state["ph"]["stage"] = "idle"
+
 # ---------------------------------------------------------- pH cutoff
 section("pH cutoff and waste dump")
 config.update({"ph_control": {"enabled": True, "waste_cutoff_ph": 7.5,

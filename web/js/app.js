@@ -477,6 +477,31 @@
     phPill.lastElementChild.textContent = status.run.ph_stage && status.run.ph_stage !== 'idle'
       ? status.run.ph_stage : phOn ? 'armed' : 'off';
 
+    // Which source the engine would serve the next replenishment from.
+    const rPill = $('#replenish-pill');
+    if (rPill) {
+      const policy = Util.get(state.config, 'dosing.replenish_source', 'reuse_while_ph_ok');
+      const source = (status.control_notes || {}).replenish_source;
+      if (policy !== 'reuse_while_ph_ok') {
+        rPill.setAttribute('data-level', 'warning');
+        rPill.lastElementChild.textContent = 'separate schedules';
+      } else if (source) {
+        rPill.setAttribute('data-level', source === 'reuse' ? 'good' : 'warning');
+        rPill.lastElementChild.textContent = source === 'reuse' ? 'reusing broth' : 'drawing fresh';
+      } else {
+        rPill.setAttribute('data-level', '');
+        rPill.lastElementChild.textContent = 'waiting for the cycle';
+      }
+      const explain = $('#replenish-explain');
+      if (explain) {
+        explain.textContent = policy === 'reuse_while_ph_ok'
+          ? ((status.control_notes || {}).dosing || 'The schedule on this page sets how much and how '
+             + 'often; pH decides whether it comes from the reuse pump or the fresh one.')
+          : 'The initial and reuse schedules each run on their own clock. pH plays no part in '
+            + 'which pump serves a dose — it still triggers the dump to waste.';
+      }
+    }
+
     const info = $('#run-info');
     info.innerHTML = '';
     const day = status.run.elapsed_days;

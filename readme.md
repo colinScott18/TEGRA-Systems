@@ -180,12 +180,45 @@ Ounces are converted to a run time with each pump's measured flow rate
 (Schedules page) — run a pump for 60 s into a measuring cup once and enter the
 result. The last phase can repeat indefinitely.
 
+### Where a dose comes from — reuse first
+
+In AUTO the schedule above says *how much and how often*; **pH says where it
+comes from**. While the broth in the loop is still good it is sent back round
+with the reuse pump, and fresh broth is drawn only when it is not. That is
+*Schedules & pH → Where a replenishment comes from*, and it is the default.
+
+A dose is served from the reuse pump unless one of these is true, in which case
+the initial pump draws fresh:
+
+* the pH has reached the **reuse margin** — `reuse_margin_ph` (default 0.2)
+  short of the waste cutoff, so broth about to be dumped is not pumped back in
+  first;
+* there is **no pH reading** at all, the reading being the whole basis of the
+  decision;
+* a **waste dump has just happened**, which leaves the reuse reservoir empty —
+  fresh is drawn until the dump cooldown has passed, so the reuse pump is never
+  run dry.
+
+With a cutoff of 5.5 and the default margin, that means reuse down to pH 5.7,
+fresh below it, and a dump at 5.5. An upward cutoff works the same way
+reversed. Whichever source the engine would use next is shown on the card, with
+the reason, and every dose is logged with the source that served it.
+
+Dosing also stands down entirely while a dump or refill is in progress, rather
+than running a pump against it.
+
+Set the selector to *run the initial and reuse schedules separately* for the
+older behaviour, where each schedule runs on its own clock and pH decides only
+when to dump.
+
 ## pH cutoff
 
 When pH crosses the cutoff (default: at or below 5.5) for the configured number
 of consecutive readings, the waste pump runs for a set time, optionally after
 stopping the reuse pump, and the reactor is optionally refilled by the initial
 pump. A rest time between dumps and a daily dump limit prevent it from looping.
+The same cutoff is what the reuse decision above is measured against, so there
+is one pH threshold in the system, not two.
 
 ## Raspberry Pi set-up
 

@@ -19,7 +19,7 @@ import threading
 import sys
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from . import hal, paths
 from .config import ConfigStore
@@ -284,7 +284,7 @@ class Engine:
             device.tick(dt, now)                                     # type: ignore[attr-defined]
 
         self._ph_waste_control(frame, now)
-        self._dosing(now)
+        self._dosing(frame, now)
 
         self.logger.maybe_write(self.sample(frame), now)
 
@@ -595,7 +595,38 @@ class Engine:
             out["current_index"] = len(phases) - 1
         return out
 
-    def _dosing(self, now: float) -> None:
+    def _reuse_decision(self, dosing: Dict, frame: Dict) -> Tuple[str, str]:
+        """Choose which pump serves a replenishment, and say why.
+
+        The broth in the loop is worth sending round again for as long as its
+        pH says it still is: the same reading the waste cutoff watches, kept a
+        margin clear of it so nothing is pumped back in that is about to be
+        dumped.  Fresh broth is the fallback, never the default.
+        """
+        cfg = self.config.section("ph_control")
+        cutoff = float(cfg.get("waste_cutoff_ph", 5.5))
+        below = cfg.get("cutoff_direction", "below") == "below"
+        margin = abs(float(dosing.get("reuse_margin_ph", 0.2)))
+        ph = frame.get("ph")
+
+        if ph is None:
+            return "initial", "no pH reading — drawing fresh"
+        # Just after a dump the reuse reservoir is empty; running that pump
+        # would only pull air.
+        if dosing.get("reuse_lockout_after_dump", True):
+            last = (self.run_state.get("ph") or {}).get("last_dump_ts")
+            cooldown = float(cfg.get("waste_cooldown_s", 600.0))
+            if last and (time.time() - float(last)) < cooldown:
+                return "initial", "reservoir emptied by the last dump — drawing fresh"
+
+        limit = cutoff + margin if below else cutoff - margin
+        spent = ph <= limit if below else ph >= limit
+        if spent:
+            return "initial", (f"pH {ph:.2f} is past the reuse limit "
+                               f"{limit:.2f} — broth is spent, drawing fresh")
+        return "reuse", f"pH {ph:.2f} still good (reuse down to {limit:.2f})"
+
+    def _dosing(self, frame: Dict, now: float) -> None:
         dosing = self.config.section("dosing")
         if not dosing.get("enabled", True) or not self.cycle_active or self.estop:
             self.control_notes["dosing"] = (
@@ -604,8 +635,16 @@ class Engine:
         if self.run_elapsed_days() is None:
             self.control_notes["dosing"] = "no run started"
             return
-        notes = []
+        # A dump sequence is already driving the pumps; do not fight it.
+        stage = (self.run_state.get("ph") or {}).get("stage", "idle")
+        if stage in ("dumping", "refilling"):
+            self.control_notes["dosing"] = f"held — pH {stage}"
+            return
         doses = self.run_state.setdefault("doses", {})
+        if dosing.get("replenish_source", "reuse_while_ph_ok") == "reuse_while_ph_ok":
+            self._dosing_reuse_first(dosing, frame, doses)
+            return
+        notes = []
         for name in ("initial", "reuse"):
             plan = self.schedule_plan(name)
             if not plan["enabled"] or not plan["current"]:
@@ -635,6 +674,44 @@ class Engine:
                          f"{phase['every_hours']:g} h, next "
                          f"{datetime.fromtimestamp(next_at).strftime('%H:%M')}")
         self.control_notes["dosing"] = "; ".join(notes)
+
+    def _dosing_reuse_first(self, dosing: Dict, frame: Dict, doses: Dict) -> None:
+        """Serve one replenishment schedule from whichever source pH picks."""
+        plan = self.schedule_plan("initial")
+        if not plan["enabled"] or not plan["current"]:
+            self.control_notes["dosing"] = "replenishment: idle"
+            return
+        phase = plan["current"]
+        interval_s = max(60.0, phase["every_hours"] * 3600.0)
+        last = doses.get("replenish", {}).get("ts")
+        source, why = self._reuse_decision(dosing, frame)
+
+        if last is None or (time.time() - float(last)) >= interval_s:
+            pump = self.pumps[source]
+            if not pump.on:
+                try:
+                    pump.dispense_oz(phase["amount_oz"],
+                                     f"replenish:{phase['name']}:{source}")
+                    doses["replenish"] = {"ts": time.time(), "oz": phase["amount_oz"],
+                                          "phase": phase["name"], "source": source}
+                    self._save_run_state()
+                    self.logger.event(f"pump_{source}", "replenish",
+                                      {"oz": phase["amount_oz"], "phase": phase["name"],
+                                       "source": source, "reason": why})
+                    self.notice("info",
+                                f"Replenished {phase['amount_oz']:.2f} oz from "
+                                f"{'reused broth' if source == 'reuse' else 'fresh broth'}"
+                                f" ({why})")
+                except Exception as exc:                            # noqa: BLE001
+                    self.notice("warning", f"{source} replenishment failed: {exc}")
+            last = doses.get("replenish", {}).get("ts", last)
+
+        next_at = (float(last) + interval_s) if last else time.time()
+        self.control_notes["dosing"] = (
+            f"replenishing from {'reuse' if source == 'reuse' else 'fresh'} — {why}; "
+            f"{phase['amount_oz']:.2f} oz every {phase['every_hours']:g} h, next "
+            f"{datetime.fromtimestamp(next_at).strftime('%H:%M')}")
+        self.control_notes["replenish_source"] = source
 
     # ============================================================ commands
     def require_manual(self) -> None:

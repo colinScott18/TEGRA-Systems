@@ -354,6 +354,25 @@
           <div class="chart-wrap" id="chart-ph-cutoff" style="margin-top:16px"></div>
         </div>
 
+        <div class="card feature">
+          <header><h2>Where a replenishment comes from</h2><div class="spacer"></div>
+            <span class="pill" id="replenish-pill"><span class="dot"></span><span>—</span></span>
+          </header>
+          <div class="fields two">
+            <label class="field"><span>When the schedule calls for liquid</span>
+              <select data-cfg="dosing.replenish_source">
+                <option value="reuse_while_ph_ok">send the broth round again while its pH is good</option>
+                <option value="schedules">run the initial and reuse schedules separately</option>
+              </select>
+            </label>
+            <label class="field"><span>Stop reusing this far before the cutoff (pH)</span>
+              <input type="number" step="0.05" min="0" data-cfg="dosing.reuse_margin_ph"></label>
+            <label class="check"><input type="checkbox" data-cfg="dosing.reuse_lockout_after_dump">
+              Draw fresh while the reservoir is empty after a dump</label>
+          </div>
+          <p class="hint block" id="replenish-explain"></p>
+        </div>
+
         <div class="card">
           <header><h2>Pump flow rates</h2><div class="spacer"></div>
             <label class="check compact"><input type="checkbox" data-cfg="dosing.enabled"> Run dosing schedules during a cycle</label>
