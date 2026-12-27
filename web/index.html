@@ -235,8 +235,8 @@
               <label class="field"><span>Deadband (± °C)</span><input type="number" step="0.1" data-cfg="environment.temperature.deadband_c"></label>
               <label class="check span-2 compact"><input type="checkbox" data-cfg="environment.temperature.cooling_fan_with_peltier"> Run the heatsink fan whenever the Peltier is working</label>
             </div>
-            <p class="hint block">The Peltier is limited by the duty governor in every mode: at most 45 % for 7.5 s,
-              then 25 % for 60 s, then off for 5 minutes.</p>
+            <p class="hint block">The Peltier is limited by the duty governor in every mode: at most 75 % for 10 s,
+              then 50 % for 20 s, then off for 5 minutes.</p>
           </div>
 
           <div class="card">
@@ -422,7 +422,7 @@
             </header>
             <div class="stack">
               <div class="slider-row">
-                <input type="range" id="pelt-percent" min="0" max="45" step="1" value="0">
+                <input type="range" id="pelt-percent" min="0" max="75" step="1" value="0">
                 <output id="pelt-percent-out">0 %</output>
               </div>
               <div class="btn-group">
@@ -592,14 +592,14 @@
             </div>
             <div class="subhead">Peltier duty governor — hard capped</div>
             <div class="fields three">
-              <label class="field"><span>Stage 1 (%)</span><input type="number" step="1" max="45" data-cfg="hardware.peltier.duty_cycle.stage1_percent"></label>
-              <label class="field"><span>Stage 1 (s)</span><input type="number" step="0.5" max="7.5" data-cfg="hardware.peltier.duty_cycle.stage1_seconds"></label>
-              <label class="field"><span>Stage 2 (%)</span><input type="number" step="1" max="25" data-cfg="hardware.peltier.duty_cycle.stage2_percent"></label>
-              <label class="field"><span>Stage 2 (s)</span><input type="number" step="1" max="60" data-cfg="hardware.peltier.duty_cycle.stage2_seconds"></label>
+              <label class="field"><span>Stage 1 (%)</span><input type="number" step="1" max="75" data-cfg="hardware.peltier.duty_cycle.stage1_percent"></label>
+              <label class="field"><span>Stage 1 (s)</span><input type="number" step="0.5" max="10" data-cfg="hardware.peltier.duty_cycle.stage1_seconds"></label>
+              <label class="field"><span>Stage 2 (%)</span><input type="number" step="1" max="50" data-cfg="hardware.peltier.duty_cycle.stage2_percent"></label>
+              <label class="field"><span>Stage 2 (s)</span><input type="number" step="1" max="20" data-cfg="hardware.peltier.duty_cycle.stage2_seconds"></label>
               <label class="field"><span>Cooldown (s)</span><input type="number" step="10" min="300" data-cfg="hardware.peltier.duty_cycle.cooldown_seconds"></label>
             </div>
             <p class="hint block">These five values may only be made <em>stricter</em>. The server clamps them to
-              45 % / 7.5 s / 25 % / 60 s / 300 s on load and on every save.</p>
+              75 % / 10 s / 50 % / 20 s / 300 s on load and on every save.</p>
           </div>
         </div>
       </section>

@@ -52,17 +52,25 @@ def section(title):
 # ---------------------------------------------------------------- config
 section("Configuration")
 config = ConfigStore(paths.CONFIG_FILE)
-check("defaults load", config.get("hardware.peltier.duty_cycle.stage1_percent") == 45.0)
+check("defaults load", config.get("hardware.peltier.duty_cycle.stage1_percent") == 75.0)
 config.set_path("hardware.peltier.duty_cycle.stage1_percent", 90.0)
-check("stage 1 percent cannot exceed 45",
-      config.get("hardware.peltier.duty_cycle.stage1_percent") == 45.0,
+check("stage 1 percent cannot exceed 75",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 75.0,
       str(config.get("hardware.peltier.duty_cycle.stage1_percent")))
+config.set_path("hardware.peltier.duty_cycle.stage2_seconds", 600.0)
+check("stage 2 seconds cannot exceed 20",
+      config.get("hardware.peltier.duty_cycle.stage2_seconds") == 20.0,
+      str(config.get("hardware.peltier.duty_cycle.stage2_seconds")))
+config.set_path("hardware.peltier.duty_cycle.stage1_percent", 60.0)
+check("a stricter stage 1 is accepted",
+      config.get("hardware.peltier.duty_cycle.stage1_percent") == 60.0)
+config.set_path("hardware.peltier.duty_cycle.stage1_percent", 75.0)
 config.set_path("hardware.peltier.duty_cycle.cooldown_seconds", 5.0)
 check("cooldown cannot drop below 300 s",
       config.get("hardware.peltier.duty_cycle.cooldown_seconds") == 300.0)
 config.set_path("hardware.peltier.abs_max_duty_percent", 100.0)
-check("absolute duty cap stays at 45 %",
-      config.get("hardware.peltier.abs_max_duty_percent") == 45.0)
+check("absolute duty cap stays at 75 %",
+      config.get("hardware.peltier.abs_max_duty_percent") == 75.0)
 config.update({"environment": {"temperature": {"setpoint_c": 27.5}}})
 check("nested patch merges", config.get("environment.temperature.setpoint_c") == 27.5)
 check("sibling keys survive a patch",
@@ -73,26 +81,26 @@ with open(paths.CONFIG_FILE, encoding="utf-8") as fh:
 
 # --------------------------------------------------- duty governor (pure)
 section("Peltier duty governor")
-gov = DutyGovernor({"stage1_percent": 45, "stage1_seconds": 7.5,
-                    "stage2_percent": 25, "stage2_seconds": 60,
+gov = DutyGovernor({"stage1_percent": 75, "stage1_seconds": 10,
+                    "stage2_percent": 50, "stage2_seconds": 20,
                     "cooldown_seconds": 300})
 t = 1000.0
 check("starts idle", gov.state == DutyGovernor.IDLE)
-check("idle allows 45 %", gov.allowed_percent(t) == 45.0)
-for _ in range(70):                       # 7.0 s of output at dt = 0.1
+check("idle allows 75 %", gov.allowed_percent(t) == 75.0)
+for _ in range(95):                       # 9.5 s of output at dt = 0.1
     t += 0.1
     gov.update(t, 0.1, True)
-check("still stage 1 at 7.0 s", gov.state == DutyGovernor.STAGE1, gov.state)
-check("stage 1 ceiling is 45 %", gov.allowed_percent(t) == 45.0)
-for _ in range(10):                       # cross 7.5 s
+check("still stage 1 at 9.5 s", gov.state == DutyGovernor.STAGE1, gov.state)
+check("stage 1 ceiling is 75 %", gov.allowed_percent(t) == 75.0)
+for _ in range(10):                       # cross 10 s
     t += 0.1
     gov.update(t, 0.1, True)
-check("moves to stage 2 after 7.5 s", gov.state == DutyGovernor.STAGE2, gov.state)
-check("stage 2 ceiling is 25 %", gov.allowed_percent(t) == 25.0)
-for _ in range(590):                      # 59 s more
+check("moves to stage 2 after 10 s", gov.state == DutyGovernor.STAGE2, gov.state)
+check("stage 2 ceiling is 50 %", gov.allowed_percent(t) == 50.0)
+for _ in range(190):                      # 19 s more
     t += 0.1
     gov.update(t, 0.1, True)
-check("stage 2 holds for 60 s", gov.state == DutyGovernor.STAGE2,
+check("stage 2 holds for 20 s", gov.state == DutyGovernor.STAGE2,
       f"{gov.state} at on_time {gov.on_time_s:.1f}")
 for _ in range(20):
     t += 0.1
@@ -175,24 +183,33 @@ check("a dose beyond the run limit is refused", limited)
 
 # peltier via the engine
 applied = engine.command("peltier", "set", {"direction": "cold", "percent": 80})
-check("peltier command is clamped to 45 %", applied["applied_percent"] == 45.0,
+check("peltier command is clamped to 75 %", applied["applied_percent"] == 75.0,
       str(applied["applied_percent"]))
 time.sleep(2.0)
 peltier = engine.peltier.status()
 check("peltier ramps up", peltier["duty_percent"] > 0, str(peltier["duty_percent"]))
-check("peltier never exceeds 45 %", peltier["duty_percent"] <= 45.0)
+check("peltier never exceeds 75 %", peltier["duty_percent"] <= 75.0)
 check("governor is in a timed stage",
       peltier["governor"]["state"] in ("stage1", "stage2"), peltier["governor"]["state"])
 check("only one PWM side is live", peltier["pwm_side"] in ("RPWM", "LPWM"))
 check("module drivers are enabled",
       all(m["driver_on"] for m in peltier["modules"]), str(peltier["modules"]))
 
-print("  ... running the Peltier for 9 s to cross the stage 1 boundary")
-time.sleep(8.0)
+print("  ... running the Peltier for 14 s to cross the stage 1 boundary")
+time.sleep(10.0)
 peltier = engine.peltier.status()
-check("stage 2 reached and duty capped at 25 %",
-      peltier["governor"]["state"] in ("stage2", "cooldown")
-      and peltier["duty_percent"] <= 25.0 + 0.5,
+check("stage 2 is reached after stage 1 runs out",
+      peltier["governor"]["state"] in ("stage2", "cooldown"),
+      f"{peltier['governor']['state']} at {peltier['duty_percent']} %")
+check("the commanded duty drops to the stage 2 ceiling",
+      peltier["governor"]["allowed_percent"] <= 50.0 + 1e-6,
+      str(peltier["governor"].get("allowed_percent")))
+# The output ramps down at ramp_rate_pct_per_s rather than stepping, so give
+# the 75 -> 50 descent its 2.5 s before holding it to the ceiling.
+time.sleep(3.5)
+peltier = engine.peltier.status()
+check("stage 2 holds the output at or below 50 %",
+      peltier["duty_percent"] <= 50.0 + 0.5,
       f"{peltier['governor']['state']} at {peltier['duty_percent']} %")
 
 engine.peltier.governor.enter_cooldown(time.monotonic(), "test")

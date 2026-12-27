@@ -21,6 +21,7 @@
   const state = {
     page: 'dashboard',
     stopped: false,
+    transient: {},
     config: null,
     status: null,
     live: null,
@@ -112,6 +113,31 @@
       'Run <span style="font-family:monospace">python run.py</span> to start it again.</div>' +
       '</div>';
     setTimeout(() => { try { window.close(); } catch (_) { /* kiosk */ } }, 2500);
+  }
+
+  /* A poll must never pull the rug out from under the keyboard: if the user
+     is in a field inside this container, leave the whole thing alone until
+     they are done with it. */
+  function holdsFocus(node) {
+    const active = document.activeElement;
+    if (!node || !active || active === document.body) return false;
+    return node.contains(active)
+      && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName);
+  }
+
+  /* Values typed into transient controls (how long to run a pump, how many
+     ounces to dose) belong to the operator, not to a render pass: they are
+     kept here so a rebuild restores them instead of snapping back. */
+  function transient(key, fallback) {
+    if (state.transient[key] === undefined) state.transient[key] = fallback;
+    return state.transient[key];
+  }
+
+  function transientInput(key, fallback, attrs) {
+    const input = Util.el('input', Object.assign(
+      { type: 'number', value: transient(key, fallback) }, attrs || {}));
+    input.addEventListener('input', () => { state.transient[key] = input.value; });
+    return input;
   }
 
   /* An alarm is only useful if you can read what it says: the sidebar pill
@@ -584,6 +610,9 @@
   function renderScheduleCards() {
     if (!state.config) return;
     const container = $('#schedule-cards');
+    // A phase's days, ounces and interval are typed in here: a poll must not
+    // rebuild the card out from under them.
+    if (holdsFocus(container)) return;
     const plans = (state.status && state.status.schedules) || {};
     container.innerHTML = '';
 
@@ -866,6 +895,9 @@
   function renderManual() {
     const status = state.status;
     if (!status) return;
+    // Rebuilding this page replaces every control, so never do it while the
+    // operator has one of them in hand.
+    if (holdsFocus($('#page-manual'))) return;
     const pill = $('#manual-mode');
     pill.setAttribute('data-level', status.mode === 'manual' ? 'warning' : 'accent');
     pill.lastElementChild.textContent = status.mode === 'manual'
@@ -917,8 +949,10 @@
     pumpBox.innerHTML = '';
     ['initial', 'reuse', 'waste'].forEach((name) => {
       const device = status.devices[`pump_${name}`];
-      const seconds = Util.el('input', { type: 'number', value: 10, min: 1, step: 1, class: 'w-xs' });
-      const ounces = Util.el('input', { type: 'number', value: 1, min: 0.1, step: 0.1, class: 'w-xs' });
+      const seconds = transientInput(`pump.${name}.seconds`, 10,
+                                     { min: 1, step: 1, class: 'w-xs' });
+      const ounces = transientInput(`pump.${name}.ounces`, 1,
+                                    { min: 0.1, step: 0.1, class: 'w-xs' });
       pumpBox.appendChild(Util.el('div', { class: 'device-row' }, [
         Util.el('div', { class: 'name' }, [
           Util.el('span', { text: device.label }),
@@ -953,7 +987,8 @@
     switchBox.innerHTML = '';
     ['humidifier', 'peltier_fan', 'oxygen_fan'].forEach((key) => {
       const device = status.devices[key];
-      const seconds = Util.el('input', { type: 'number', value: 30, min: 1, step: 5, class: 'w-xs' });
+      const seconds = transientInput(`switch.${key}.seconds`, 30,
+                                     { min: 1, step: 5, class: 'w-xs' });
       switchBox.appendChild(Util.el('div', { class: 'device-row' }, [
         Util.el('div', { class: 'name' }, [
           Util.el('span', { text: device.label }),
@@ -1064,6 +1099,7 @@
   function renderAlarmTable() {
     const table = $('#alarm-table');
     if (!table || !state.config) return;
+    if (holdsFocus(table)) return;
     table.innerHTML = '';
     table.appendChild(Util.el('thead', {}, [Util.el('tr', {},
       ['Measurement', 'On', 'Low', 'High'].map((text) => Util.el('th', { text })))]));
@@ -1100,6 +1136,7 @@
   function renderCalPoints() {
     const container = $('#cal-points');
     if (!container) return;
+    if (holdsFocus(container)) return;
     container.innerHTML = '';
     state.calPoints.forEach((point, index) => {
       const ph = Util.el('input', { type: 'number', step: '0.01', value: point.ph, class: 'w-xs' });

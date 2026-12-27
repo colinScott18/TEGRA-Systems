@@ -206,7 +206,7 @@ DEFAULTS: Dict[str, Any] = {
             "lpwm_pins": [12, 18],
             "cold_uses": "RPWM",
             "supply_voltage_v": 12.0,
-            "abs_max_duty_percent": 45.0,
+            "abs_max_duty_percent": 75.0,
             "ramp_rate_pct_per_s": 10.0,
             "direction_dwell_s": 15.0,
             "modules": [
@@ -216,10 +216,10 @@ DEFAULTS: Dict[str, Any] = {
             # The mandatory duty-cycle governor.  These are hard caps: the
             # engine and the manual page cannot exceed them.
             "duty_cycle": {
-                "stage1_percent": 45.0,
-                "stage1_seconds": 7.5,
-                "stage2_percent": 25.0,
-                "stage2_seconds": 60.0,
+                "stage1_percent": 75.0,
+                "stage1_seconds": 10.0,
+                "stage2_percent": 50.0,
+                "stage2_seconds": 20.0,
                 "cooldown_seconds": 300.0,
             },
         },
@@ -239,11 +239,11 @@ DEFAULTS: Dict[str, Any] = {
 
 # Hard limits that a config file is never allowed to raise.
 HARD_CAPS = {
-    "hardware.peltier.abs_max_duty_percent": 45.0,
-    "hardware.peltier.duty_cycle.stage1_percent": 45.0,
-    "hardware.peltier.duty_cycle.stage1_seconds": 7.5,
-    "hardware.peltier.duty_cycle.stage2_percent": 25.0,
-    "hardware.peltier.duty_cycle.stage2_seconds": 60.0,
+    "hardware.peltier.abs_max_duty_percent": 75.0,
+    "hardware.peltier.duty_cycle.stage1_percent": 75.0,
+    "hardware.peltier.duty_cycle.stage1_seconds": 10.0,
+    "hardware.peltier.duty_cycle.stage2_percent": 50.0,
+    "hardware.peltier.duty_cycle.stage2_seconds": 20.0,
 }
 # Minimums a config file is never allowed to lower.
 HARD_FLOORS = {

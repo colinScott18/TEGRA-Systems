@@ -528,10 +528,11 @@ class DutyGovernor:
         self._last_update: Optional[float] = None
 
     def configure(self, cfg: Dict) -> None:
-        self.stage1_percent = min(45.0, float(cfg.get("stage1_percent", 45.0)))
-        self.stage1_seconds = min(7.5, float(cfg.get("stage1_seconds", 7.5)))
-        self.stage2_percent = min(25.0, float(cfg.get("stage2_percent", 25.0)))
-        self.stage2_seconds = min(60.0, float(cfg.get("stage2_seconds", 60.0)))
+        # Ceilings the configuration can only make stricter, never looser.
+        self.stage1_percent = min(75.0, float(cfg.get("stage1_percent", 75.0)))
+        self.stage1_seconds = min(10.0, float(cfg.get("stage1_seconds", 10.0)))
+        self.stage2_percent = min(50.0, float(cfg.get("stage2_percent", 50.0)))
+        self.stage2_seconds = min(20.0, float(cfg.get("stage2_seconds", 20.0)))
         self.cooldown_seconds = max(300.0, float(cfg.get("cooldown_seconds", 300.0)))
 
     # -------------------------------------------------------------- query
@@ -660,7 +661,7 @@ class Peltier(Device):
         cfg = self._cfg()
         supply = float(cfg.get("supply_voltage_v", 12.0)) or 12.0
         voltage_cap = 100.0 * 12.0 / supply
-        return min(45.0, float(cfg.get("abs_max_duty_percent", 45.0)), voltage_cap)
+        return min(75.0, float(cfg.get("abs_max_duty_percent", 75.0)), voltage_cap)
 
     def _side_pins(self, side: str) -> List[int]:
         cfg = self._cfg()

@@ -333,8 +333,8 @@
   function governor(container, profile, state) {
     container.innerHTML = '';
     const p = profile || {};
-    const stage1s = p.stage1_seconds || 7.5;
-    const stage2s = p.stage2_seconds || 60;
+    const stage1s = p.stage1_seconds || 10;
+    const stage2s = p.stage2_seconds || 20;
     const cool = p.cooldown_seconds || 300;
     const total = stage1s + stage2s + cool;
     const h = 72, top = 12, bottom = h - 10;
@@ -342,9 +342,12 @@
     const PAD_L = 44;
     const svg = svgEl('svg', { viewBox: `0 0 ${W} ${h}`, style: `height:${h}px` });
     const xOf = (s) => PAD_L + (W - PAD_L - PAD_R) * (s / total);
-    const yOf = (pct) => bottom - (bottom - top) * (pct / 50);
+    const peak = Math.max(10, p.stage1_percent || 75);
+    const scale = Math.ceil(peak / 25) * 25;          // 25, 50, 75 or 100
+    const yOf = (pct) => bottom - (bottom - top) * (pct / scale);
 
-    [0, 25, 45].forEach((pct) => {
+    const ticks = [0, Math.round(scale / 2), peak];
+    Array.from(new Set(ticks)).forEach((pct) => {
       const y = yOf(pct);
       svg.appendChild(svgEl('line', { x1: PAD_L, x2: W - PAD_R, y1: y, y2: y,
         stroke: 'var(--border-soft)' }));
@@ -355,10 +358,10 @@
     });
 
     const segments = [
-      { from: 0, to: stage1s, pct: p.stage1_percent || 45, key: 'stage1',
-        color: 'var(--series-2)', label: `${p.stage1_percent || 45}% / ${stage1s}s` },
-      { from: stage1s, to: stage1s + stage2s, pct: p.stage2_percent || 25, key: 'stage2',
-        color: 'var(--series-4)', label: `${p.stage2_percent || 25}% / ${stage2s}s` },
+      { from: 0, to: stage1s, pct: p.stage1_percent || 75, key: 'stage1',
+        color: 'var(--series-2)', label: `${p.stage1_percent || 75}% / ${stage1s}s` },
+      { from: stage1s, to: stage1s + stage2s, pct: p.stage2_percent || 50, key: 'stage2',
+        color: 'var(--series-4)', label: `${p.stage2_percent || 50}% / ${stage2s}s` },
       { from: stage1s + stage2s, to: total, pct: 0, key: 'cooldown',
         color: 'var(--series-1)', label: `off / ${Math.round(cool)}s` }
     ];
