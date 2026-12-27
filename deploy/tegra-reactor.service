@@ -13,7 +13,7 @@
 ;      /usr/bin/python3. The system python almost certainly cannot import
 ;      'board', and the SHT40 and BMP388 would read as unavailable:
 ;
-;          /home/pi/env/bin/python3 -c "import board"      # must print nothing
+;          /home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 -c "import board"      # must print nothing
 ;
 ;   2. The project folder, in WorkingDirectory and in both Exec lines.
 ;
@@ -31,9 +31,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/home/pi/TEGRA-Systems
-ExecStart=/home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py --no-browser --host 0.0.0.0
-ExecStopPost=/home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py --off
+WorkingDirectory=/home/tegrasystems/Downloads/TEGRA-Systems/TEGRA-Systems
+ExecStart=/home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 /home/tegrasystems/Downloads/TEGRA-Systems/TEGRA-Systems/run.py --no-browser --host 0.0.0.0
+ExecStopPost=/home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 /home/tegrasystems/Downloads/TEGRA-Systems/TEGRA-Systems/run.py --off
 Restart=on-failure
 RestartSec=5
 KillSignal=SIGTERM

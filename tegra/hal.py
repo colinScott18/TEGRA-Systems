@@ -178,7 +178,7 @@ class PiBackend(Backend):
                 f"environment ('env', beside the project folder) that has "
                 f"these libraries — start the dashboard with ITS python, "
                 f"keeping the absolute path so sudo still finds it: "
-                f"sudo /home/pi/env/bin/python3 /path/to/run.py. "
+                f"sudo /home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 /path/to/run.py. "
                 f"Installing into the system python instead "
                 f"({sys.executable} -m pip install {names}) is blocked on "
                 f"Pi OS Bookworm and later by PEP 668, and forcing past that "

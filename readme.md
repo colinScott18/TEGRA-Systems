@@ -199,11 +199,11 @@ sudo reboot
 sudo i2cdetect -y 1      # expect 40 (PCA9685), 44 (SHT40), 48 (ADS1115), 76/77 (BMP388)
 
 # the SHT40 and BMP388 need the CircuitPython libraries, in a venv:
-python3 -m venv ~/env
-~/env/bin/pip install adafruit-blinka \
+python3 -m venv ~/Downloads/TEGRA-Systems/env
+~/Downloads/TEGRA-Systems/env/bin/pip install adafruit-blinka \
     adafruit-circuitpython-sht4x adafruit-circuitpython-bmp3xx
 
-sudo ~/env/bin/python3 run.py    # root reaches /sys/class/pwm and pinctrl,
+sudo /home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 run.py    # root reaches /sys/class/pwm and pinctrl,
                                  # the venv reaches the sensor libraries
 ```
 
@@ -221,13 +221,13 @@ path instead — `sudo` does not read your `PATH`, so an activated venv is not
 enough:
 
 ```bash
-sudo /home/pi/env/bin/python3 /home/pi/TEGRA-Systems/run.py
+sudo /home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 run.py
 ```
 
 Check which interpreter has them with:
 
 ```bash
-/home/pi/env/bin/python3 -c "import board"      # must print nothing
+/home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 -c "import board"      # must print nothing
 ```
 
 Do not install them into the system python to get around this. On Pi OS
@@ -245,7 +245,7 @@ shows the same message plus a `python` row with the running interpreter.
 way, so the normal way to run it on the Pi is:
 
 ```bash
-sudo /home/pi/env/bin/python3 run.py
+sudo /home/tegrasystems/Downloads/TEGRA-Systems/env/bin/python3 run.py
 ```
 
 Without root the Peltier faults with
